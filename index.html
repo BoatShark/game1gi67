@@ -31,6 +31,7 @@ button:focus-visible{outline:3px solid #8fbcff;outline-offset:2px}
 #toast.show{opacity:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="extras.css">
 </head>
 <body>
 <div id="deck"></div>
@@ -38,10 +39,14 @@ button:focus-visible{outline:3px solid #8fbcff;outline-offset:2px}
 <input type="file" id="pick" hidden>
 <div id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="extras.js"></script>
 <script>
 /* =====================================================================
    ลำดับสไลด์ แก้ตรงนี้ได้เลย เพิ่ม ลบ หรือสลับบรรทัดก็ได้
      game   = หน้าเว็บเกม
+     punish = หน้าบทลงโทษ (สุ่มท่า + กล้องมือถือ)
      accept = สไลด์ที่แนบไฟล์ได้ ('slides' = รูป/PDF/วิดีโอ, 'video' = วิดีโอ)
      files  = ใส่ไฟล์ในโฟลเดอร์แทนการแนบ เช่น files:['media/vtr.mp4']
    id ของแต่ละสไลด์ห้ามซ้ำกัน
@@ -50,6 +55,7 @@ const SLIDES=[
   {id:'patchim', title:'ปัจฉิม พี่ ม.6', accept:'slides', bg:'#1450c8'},
   {id:'jigsaw',  title:'JigSaw game',   game:'jigsawGame1/index.html'},
   {id:'most',    title:'ใครที่สุด...',   game:'game2.html'},
+  {id:'punish',  title:'บทลงโทษ',       punish:true, bg:'#1450c8'},
   {id:'vtr',     title:'VTR video',     accept:'video', bg:'#1450c8'},
 ];
 
@@ -76,8 +82,9 @@ const S=SLIDES.map(c=>{
   const s={c,el,steps:[],at:0,urls:[],gen:0};
   if(c.game){
     s.frame=document.createElement('iframe');s.frame.src=c.game;s.frame.title=c.title;s.frame.allow='fullscreen; autoplay; clipboard-write';
-    s.frame.addEventListener('load',()=>{tellFs();if(S[cur]===s)s.frame.contentWindow.focus()});
+    s.frame.addEventListener('load',()=>{tellFs();tellKeys();if(S[cur]===s)s.frame.contentWindow.focus()});
     el.append(s.frame);
+  }else if(c.punish){makePunish(s);
   }else{
     el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});
     el.addEventListener('dragleave',()=>el.classList.remove('drag'));
@@ -136,6 +143,7 @@ function clear(s){s.steps.forEach(x=>{if(x.video){x.el.pause();x.el.removeAttrib
 function showStep(s){
   s.steps.forEach((x,i)=>{const on=i===s.at;x.el.classList.toggle('on',on);if(x.video&&!(on&&S[cur]===s))x.el.pause()});
   for(const x of [s.steps[s.at],s.steps[s.at+1]])if(x&&x.draw)x.draw().catch(()=>toast('แสดงหน้า PDF นี้ไม่ได้'));
+  if(s.onShow)s.onShow();
 }
 
 /* ---------- แนบไฟล์ ---------- */
@@ -161,7 +169,7 @@ $('#remove').addEventListener('click',async e=>{
 });
 function bar(){const s=S[cur];$('#bar').hidden=!(s&&s.c.accept&&!s.c.files&&s.steps.length)}
 
-for(const s of S)if(!s.c.game)(async()=>{
+for(const s of S)if(!s.c.game&&!s.c.punish)(async()=>{
   if(s.c.files)return build(s,s.c.files.map(u=>({name:u,url:u})));
   const list=await db('readonly',o=>o.get(s.c.id));
   if(list&&!s.gen)await build(s,list);
@@ -174,22 +182,19 @@ function go(i,last){
   S.forEach((x,k)=>{x.el.classList.toggle('on',k===i);if(!x.c.game)showStep(x)});
   if(!s.c.game){s.at=last?Math.max(0,s.steps.length-1):0;showStep(s)}
   try{history.replaceState(null,'','#'+(i+1))}catch(e){}
+  focusSlide();bar();wake();
+}
+function focusSlide(){const s=S[cur];if(!s)return;
   if(s.frame)s.frame.contentWindow.focus();
   else{if(document.activeElement)document.activeElement.blur();window.focus()}
-  bar();wake();
 }
 function next(){const s=S[cur];if(s.at<s.steps.length-1){s.at++;showStep(s)}else go(cur+1)}
 function prev(){const s=S[cur];if(s.at>0){s.at--;showStep(s)}else go(cur-1,true)}
 
 window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();e.stopPropagation();next()}
-  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();e.stopPropagation();prev()}
-  else if(e.code==='KeyF'&&!e.repeat){e.preventDefault();fs(!document.fullscreenElement)}
-  else if(e.code==='Space'&&!e.repeat&&!(e.target.closest&&e.target.closest('button'))){
-    const x=S[cur].steps[S[cur].at];
-    if(x&&x.video){e.preventDefault();e.stopPropagation();x.el.paused?x.el.play().catch(()=>{}):x.el.pause()}
-  }
+  const t=e.target;
+  if(setDlg.open||t.closest&&(t.closest('input:not([type=range]),select,textarea')||(e.code==='Space'||e.code==='Enter')&&t.closest('button')))return;
+  if(deckKey(comboOf(e),e.repeat)){e.preventDefault();e.stopPropagation()}
 },true);
 
 /* ---------- เต็มจอ และข้อความจากเกม ---------- */
@@ -199,7 +204,7 @@ document.addEventListener('fullscreenchange',tellFs);
 window.addEventListener('message',e=>{
   const s=S[cur];if(!s||!s.frame||e.source!==s.frame.contentWindow)return;
   const d=e.data&&e.data.deck;
-  if(d==='next')next();else if(d==='prev')prev();
+  if(d==='key')deckKey(String(e.data.k),!!e.data.repeat);
   else if(d==='fs-on')fs(true);else if(d==='fs-off')fs(false);else if(d==='fs')fs(!document.fullscreenElement);
 });
 
@@ -207,6 +212,7 @@ function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT
 document.addEventListener('pointermove',wake);
 
 go(Math.min(S.length,Math.max(1,parseInt(location.hash.slice(1),10)||1))-1);
+loadData();
 </script>
 </body>
 </html>

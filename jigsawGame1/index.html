@@ -94,11 +94,15 @@ dialog button{margin-top:16px}
 {
 const E={"xs":[0,114,227,342,458,573,688,802,916,1031,1129],"ys":[0,144,284,426,565],"v":[[[75,1,16,21],[214,-1,16,19],[354,1,17,19],[498,-1,24,21]],[[81,-1,18,22],[213,1,17,19],[364,-1,19,16],[495,1,16,21]],[[72,1,20,19],[218,-1,18,17],[355,1,17,22],[496,-1,18,22]],[[90,-1,16,22],[200,1,16,17],[357,-1,16,22],[491,1,16,21]],[[84,1,16,21],[210,-1,16,21],[357,1,17,22],[493,-1,16,22]],[[82,-1,16,22],[205,1,16,16],[358,-1,16,20],[489,1,16,21]],[[72,1,20,19],[211,-1,16,21],[348,1,16,17],[491,-1,16,18]],[[72,-1,20,19],[209,1,17,21],[362,-1,16,21],[498,1,16,21]],[[72,1,20,19],[220,-1,16,18],[350,1,17,22],[504,-1,22,18]]],"h":[[[61,-1,16,20],[173,1,19,22],[285,-1,16,22],[404,1,16,22],[517,-1,19,22],[634,1,16,22],[751,-1,16,21],[863,1,16,22],[972,-1,17,19],[1080,1,16,16]],[[51,1,16,16],[167,-1,21,22],[287,1,16,20],[402,-1,17,20],[515,1,19,16],[635,-1,23,22],[739,1,17,17],[864,-1,19,22],[973,1,20,19],[1087,-1,17,20]],[[53,-1,20,22],[170,1,20,19],[279,-1,23,22],[412,1,19,17],[521,-1,21,22],[635,1,18,22],[740,-1,16,16],[875,1,22,16],[978,-1,18,22],[1091,1,16,19]]]};
 // อยู่ในสไลด์รวม: ส่งปุ่มลูกศรให้หน้าหลักเลื่อนสไลด์ (ยกเว้นตอนพิมพ์)
-if(parent!==window)window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
-  const d={ArrowRight:'next',PageDown:'next',ArrowLeft:'prev',PageUp:'prev'}[e.key];
-  if(d){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({deck:d},'*')}
-},true);
+if(parent!==window){
+  let deckKeys=['ArrowRight','PageDown','ArrowLeft','PageUp']; // หน้าหลักส่งรายการคีย์ลัดมาให้
+  window.addEventListener('message',e=>{if(e.source===parent&&e.data&&Array.isArray(e.data.deckKeys))deckKeys=e.data.deckKeys});
+  window.addEventListener('keydown',e=>{
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+    const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.code||e.key);
+    if(deckKeys.includes(k)){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({deck:'key',k,repeat:e.repeat},'*')}
+  },true);
+}
 const KEY='jigsaw-reveal-v1';
 const NC=E.xs.length-1, NR=E.ys.length-1, N=NC*NR, NECK=7;
 
@@ -186,7 +190,7 @@ document.getElementById('undo').addEventListener('click',undo);
 const FSK=KEY+'-fs';let wantFs=true;
 try{wantFs=localStorage.getItem(FSK)!=='0'}catch(e){}
 const EMB=parent!==window;let deckFs=false;const isFs=()=>EMB?deckFs:!!document.fullscreenElement;
-window.addEventListener('message',e=>{if(EMB&&e.source===parent&&e.data&&'deckFs' in e.data){deckFs=!!e.data.deckFs;fsUI();wake()}});
+window.addEventListener('message',e=>{if(EMB&&e.source===parent&&e.data&&'deckFs' in e.data){if(deckFs&&!e.data.deckFs)wantFs=false;deckFs=!!e.data.deckFs;fsUI();wake()}});
 const fsOK=!!(document.documentElement.requestFullscreen);
 async function enterFs(){if(EMB){if(!deckFs)parent.postMessage({deck:'fs-on'},'*');return}if(!fsOK||document.fullscreenElement)return;try{await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}}
 async function setFs(v){wantFs=v;try{localStorage.setItem(FSK,v?'1':'0')}catch(e){}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>กล้องถ่ายท่า</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<style>
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#1450c8;color:#fff;font:18px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow:hidden}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#ui{position:fixed;inset:auto 0 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+#ui p{margin:0;background:#0a2a6bcc;border-radius:10px;padding:4px 14px}
+.row{display:flex;gap:12px;width:100%;max-width:480px}
+button{flex:1;font:inherit;font-weight:600;min-height:60px;border-radius:16px;border:2px solid #fff;background:#fff;color:#1450c8;touch-action:manipulation}
+button.ghost{background:#0a2a6bcc;color:#fff}
+button:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<video id="v" muted playsinline autoplay hidden></video>
+<div id="ui">
+  <p id="msg" role="status">กดเปิดกล้องแล้วอนุญาตให้ใช้กล้อง</p>
+  <div class="row" id="r1"><button id="start">เปิดกล้อง</button></div>
+  <div class="row" id="r2" hidden><button class="ghost" id="flip">สลับกล้อง</button><button id="shoot" disabled>ถ่ายรูป</button></div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), code=location.hash.slice(1).toLowerCase().replace(/[^a-z0-9]/g,'');
+const TOK=(()=>{const n=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem('camtok');if(!v)sessionStorage.setItem('camtok',v=n());return v}catch(e){return n()}})();
+let peer=null,conn=null,call=null,stream=null,face='environment',stopped=false,timer=null;
+const say=t=>$('#msg').textContent=t;
+if(!code){say('สแกน QR จากจอใหญ่เพื่อเปิดหน้านี้');$('#start').disabled=true}
+
+async function openCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:face,width:{ideal:1920},height:{ideal:1080}}});
+  $('#v').srcObject=stream;$('#v').hidden=false;$('#v').play().catch(()=>{});
+}
+function again(){clearTimeout(timer);if(!stopped)timer=setTimeout(link,3000)}
+function live(on){$('#shoot').disabled=!on;if(on)say('เชื่อมต่อจอใหญ่แล้ว')}
+function end(t){stopped=true;clearTimeout(timer);live(false);if(peer)peer.destroy();if(stream)stream.getTracks().forEach(x=>x.stop());$('#v').hidden=true;$('#r2').hidden=true;say(t)}
+function link(){
+  if(stopped)return;
+  if(peer)peer.destroy();
+  const p=peer=new Peer();say('กำลังเชื่อมต่อจอใหญ่');
+  const lost=()=>{if(peer!==p||stopped)return;live(false);say('หลุดการเชื่อมต่อ กำลังลองใหม่');again()};
+  p.on('error',e=>{if(peer!==p||stopped)return;live(false);say(e.type==='peer-unavailable'?'ไม่พบจอใหญ่ ถ้าจอเปลี่ยน QR แล้วให้สแกนใหม่':'เชื่อมต่อไม่ได้ กำลังลองใหม่');again()});
+  p.on('open',()=>{
+    if(peer!==p)return;
+    const c=conn=p.connect('gi-cam-'+code,{reliable:true,metadata:{tok:TOK}});
+    c.on('data',d=>{
+      if(peer!==p||!d)return;
+      if(d.t==='busy')end('มีมือถือเครื่องอื่นเชื่อมต่ออยู่แล้ว');
+      else if(d.t==='bye')end('จอใหญ่เปลี่ยนมือถือแล้ว');
+      else if(d.t==='ok'){call=p.call('gi-cam-'+code,stream);call.on('close',lost);live(true)}
+    });
+    c.on('close',lost);
+  });
+}
+$('#start').addEventListener('click',async()=>{
+  if(typeof Peer==='undefined'){say('โหลดไม่ครบ ตรวจอินเทอร์เน็ตแล้วรีเฟรช');return}
+  $('#start').disabled=true;
+  try{await openCam()}catch(e){$('#start').disabled=false;say('เปิดกล้องไม่ได้ ต้องกดอนุญาตให้เว็บใช้กล้อง');return}
+  $('#r1').hidden=true;$('#r2').hidden=false;awake();link();
+});
+$('#flip').addEventListener('click',async()=>{
+  const old=face;face=face==='environment'?'user':'environment';$('#flip').disabled=true;
+  try{await openCam()}catch(e){face=old;try{await openCam()}catch(x){say('เปิดกล้องไม่ได้')}}
+  $('#flip').disabled=false;
+  const pc=call&&call.peerConnection,s=pc&&pc.getSenders().find(x=>x.track&&x.track.kind==='video');
+  if(s)s.replaceTrack(stream.getVideoTracks()[0]).catch(()=>{});
+});
+$('#shoot').addEventListener('click',()=>{if(conn&&conn.open)conn.send({t:'shoot'})});
+async function awake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream&&!stopped)awake()});
+</script>
+</body>
+</html>

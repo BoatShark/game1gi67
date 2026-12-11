@@ -1,0 +1,37 @@
+{
+    "keys":  {
+                 "next":  "ArrowRight",
+                 "prev":  "ArrowLeft",
+                 "fullscreen":  "KeyF",
+                 "settings":  "KeyP",
+                 "stop":  "KeyX",
+                 "random":  "KeyR",
+                 "shoot":  "Space"
+             },
+    "popups":  [
+
+               ],
+    "songs":  [
+
+              ],
+    "images":  [
+
+               ],
+    "poses":  {
+                  "2":  [
+
+                        ],
+                  "3":  [
+
+                        ],
+                  "4":  [
+
+                        ],
+                  "5":  [
+
+                        ],
+                  "6":  [
+
+                        ]
+              }
+}

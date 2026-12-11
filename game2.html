@@ -334,11 +334,15 @@ label{display:block;font-weight:600;margin:0 0 6px}
 <script>
 {
 // อยู่ในสไลด์รวม: ส่งปุ่มลูกศรให้หน้าหลักเลื่อนสไลด์ (ยกเว้นตอนพิมพ์)
-if(parent!==window)window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
-  const d={ArrowRight:'next',PageDown:'next',ArrowLeft:'prev',PageUp:'prev'}[e.key];
-  if(d){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({deck:d},'*')}
-},true);
+if(parent!==window){
+  let deckKeys=['ArrowRight','PageDown','ArrowLeft','PageUp']; // หน้าหลักส่งรายการคีย์ลัดมาให้
+  window.addEventListener('message',e=>{if(e.source===parent&&e.data&&Array.isArray(e.data.deckKeys))deckKeys=e.data.deckKeys});
+  window.addEventListener('keydown',e=>{
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+    const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.code||e.key);
+    if(deckKeys.includes(k)){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({deck:'key',k,repeat:e.repeat},'*')}
+  },true);
+}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PREFIX='gi-whois-most-';
@@ -470,7 +474,7 @@ function onConn(c){
   c.on('close',()=>{const nm=H.byConn.get(c.peer);const p=nm&&H.real.get(nm);if(p&&p.conn===c){p.online=false;if(!H.demo)renderHost()}});
 }
 function hostData(c,d){
-  if(!d||typeof d!=='object')return;
+  if(!d||typeof d!=='object'||!H.peer)return;
   if(d.t==='join'){
     const name=String(d.name||'').trim().slice(0,20);if(!name)return;
     const ex=H.real.get(name),tok=String(d.tok||'').slice(0,40),old=ex&&ex.conn;
@@ -491,6 +495,13 @@ function castVote(name,q,pick){
   $('#hAns').textContent=m.size;
   const on=[...H.players.values()].filter(x=>x.online);
   if(on.length&&on.every(x=>m.has(x.name)))setTimeout(()=>{if(H.qi===q)closeQ()},600);
+}
+// จบเกม: ให้ทุกคนออกจากห้องและปิดห้อง เหลือแค่สรุปผลบนจอโฮสต์
+function kickAll(){
+  const peer=H.peer;
+  for(const p of H.real.values())send(p.conn,{t:'ended'});
+  H.real.clear();H.byConn.clear();H.peer=null;H.pin='';
+  if(peer)setTimeout(()=>{try{peer.destroy()}catch(e){}},1500); // รอให้ข้อความถึงมือถือก่อน
 }
 function baseState(){
   const s={t:'state',phase:H.phase,qi:H.qi,total:H.Q.length,sec:H.sec};
@@ -529,7 +540,7 @@ function botsVote(){
 $('#startBtn').addEventListener('click',()=>{H.phase='how';broadcast();renderHost()});
 $('#goBtn').addEventListener('click',()=>startQ(0));
 $('#closeBtn').addEventListener('click',closeQ);
-$('#nextBtn').addEventListener('click',()=>{if(H.qi+1<H.Q.length)startQ(H.qi+1);else{H.phase='end';broadcast();renderHost();celebrate()}});
+$('#nextBtn').addEventListener('click',()=>{if(H.qi+1<H.Q.length)startQ(H.qi+1);else{H.phase='end';kickAll();renderHost();celebrate()}});
 $('#againBtn').addEventListener('click',()=>{H.phase='lobby';H.qi=-1;H.setup=true;broadcast();fillSetup();show('hostSetup')});
 $('#copyBtn').addEventListener('click',()=>{
   const t='ผลโหวตใครที่สุด\n'+summary().map((s,i)=>`${i+1}. ${s.q}: ${s.w.length?s.w.map(j=>H.N[j].n).join(', ')+' ('+s.c+' โหวต)':'ไม่มีโหวต'}`).join('\n');
@@ -591,7 +602,7 @@ function pOpen(){
   peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{if(P.peer===peer&&peer.disconnected)peer.reconnect()}catch(e){}},1500)});
   peer.on('error',err=>{
     if(P.gone||P.peer!==peer)return;
-    if(err.type==='peer-unavailable'){if(P.st){setTimeout(()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()},2500)}else pFail('ไม่พบห้อง PIN นี้ ตรวจตัวเลขอีกครั้ง')}
+    if(err.type==='peer-unavailable'){if(P.st&&(P.miss=(P.miss||0)+1)<24){setTimeout(()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()},2500)}else pFail('ไม่พบห้อง PIN นี้ ตรวจตัวเลขอีกครั้ง')}
     else if(!P.st)pFail('เชื่อมต่อไม่ได้ ('+err.type+') ถ้าเปิดในหน้าพรีวิวจะเข้าห้องจริงไม่ได้');
     else if(peer.destroyed)setTimeout(()=>{if(!P.gone&&P.peer===peer)pOpen()},2500);
   });
@@ -603,13 +614,14 @@ function pConnect(){
   const c=P.peer.connect(PREFIX+P.pin,{reliable:true});if(!c)return;P.conn=c;
   const again=()=>{if(!P.gone&&P.conn===c&&!c.open)pConnect()};
   setTimeout(again,8000);
-  c.on('open',()=>{if(P.gone||P.conn!==c){c.close();return}c.send({t:'join',name:P.name,tok:TOK});$('#netNote').hidden=true});
+  c.on('open',()=>{if(P.gone||P.conn!==c){c.close();return}P.miss=0;c.send({t:'join',name:P.name,tok:TOK});$('#netNote').hidden=true});
   c.on('data',d=>{if(P.conn===c&&!P.gone)pData(d)});
   c.on('close',()=>{if(P.gone||P.conn!==c)return;$('#netNote').hidden=false;setTimeout(again,2000)});
 }
 function pData(d){
   if(!d||typeof d!=='object')return;
   if(d.t==='err'&&d.code==='dup'){pFail('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');return}
+  if(d.t==='ended'){pFail('จบเกมแล้ว ขอบคุณที่เล่น ดูผลบนจอหน้าห้องได้เลย');return}
   if(d.t==='kicked'){pFail('โฮสต์นำคุณออกจากห้อง');return}
   if(d.t==='names'){P.names=Array.isArray(d.names)?d.names.map(x=>({n:String(x&&x.n||''),f:String(x&&x.f||'')})):[];buildGrid();return}
   if(d.t==='state'){if(!P.st)msg('#joinMsg','');P.st=d;if(d.phase==='question')P.endAt=Date.now()+(+d.left||0)*1000;
