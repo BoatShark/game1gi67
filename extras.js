@@ -1,12 +1,12 @@
 /* =====================================================================
-   ส่วนเสริมของสไลด์: data.json, คีย์ลัด, ป๊อปอัปเพลง/เอฟเฟกต์, หน้าบทลงโทษ, กล้องมือถือ
+   ส่วนเสริมของสไลด์: data.json, คีย์ลัด, ป๊อปอัปเพลง/เอฟเฟกต์, หน้าบทลงโทษ
    โหลดก่อนสคริปต์หลักใน index.html
    ===================================================================== */
 
 /* ---------- data.json ---------- */
 const GROUPS=['2','3','4','5','6'];
-const ACTIONS={next:'สไลด์ถัดไป',prev:'สไลด์ก่อนหน้า',fullscreen:'เต็มจอ',settings:'เปิดหน้าตั้งค่า',stop:'หยุดเพลงและเอฟเฟกต์ทั้งหมด',random:'สุ่มท่า (หน้าบทลงโทษ)',shoot:'ถ่ายรูป / ถ่ายใหม่ (หน้าบทลงโทษ)'};
-const DEF_KEYS={next:'ArrowRight',prev:'ArrowLeft',fullscreen:'KeyF',settings:'KeyP',stop:'KeyX',random:'KeyR',shoot:'Space'};
+const ACTIONS={next:'สไลด์ถัดไป',prev:'สไลด์ก่อนหน้า',fullscreen:'เต็มจอ',settings:'เปิดหน้าตั้งค่า',stop:'หยุดเพลงและเอฟเฟกต์ทั้งหมด',random:'สุ่มท่า (หน้าบทลงโทษ)'};
+const DEF_KEYS={next:'ArrowRight',prev:'ArrowLeft',fullscreen:'KeyF',settings:'KeyP',stop:'KeyX',random:'KeyR'};
 const EFFECTS={'':'ไม่มี',confetti:'พลุกระดาษ',flash:'จอวาบ'};
 const SAVE='gi-data';
 let DATA=normData({}), baseText='';
@@ -54,7 +54,6 @@ function deckKey(k,repeat){
   if(k===K.prev||k==='PageUp'){prev();return true}
   if(s.c.punish){
     if(k===K.random){if(!repeat)drawPose();return true}
-    if(k===K.shoot&&s.at===1){if(!repeat)shoot();return true}
   }
   const x=s.steps[s.at];
   if(k==='Space'&&x&&x.video){if(!repeat){if(x.el.paused)x.el.play().catch(()=>{});else x.el.pause()}return true}
@@ -179,37 +178,29 @@ function drawSettings(){
 }
 
 /* ---------- หน้าบทลงโทษ ---------- */
-const pun={group:'2',bags:{},last:{},state:'live'};
+const pun={group:'2',bags:{},last:{}};
 function makePunish(s){
   pun.s=s;
-  s.steps=[{el:document.createElement('i')},{el:document.createElement('i')}];   // 2 จังหวะ: ท่าตรงกลาง แล้วเลื่อนซ้าย + กล้อง
   s.el.classList.add('punish');
   s.el.innerHTML=`<div class="stage">
     <div class="pose"><img alt="ตัวอย่างท่า" hidden><div class="hint"><h1></h1><p></p></div></div>
-    <div class="camBox"><video muted playsinline autoplay></video><img class="shot" alt="รูปที่ถ่าย" hidden>
-      <div class="join"><div class="qr"></div><p class="camMsg"></p></div><div class="num" aria-live="assertive"></div></div>
   </div>
   <div class="ctl"><div class="groups" role="group" aria-label="จำนวนคน">${GROUPS.map(g=>`<button type="button" data-g="${g}">${g} คน</button>`).join('')}</div>
-    <button type="button" class="main" data-do="random">สุ่มท่า</button>
-    <button type="button" class="onlyCam" data-do="shoot" hidden>ถ่ายรูป</button>
-    <button type="button" class="onlyCam" data-do="save" hidden>บันทึกรูป</button>
-    <button type="button" class="onlyCam" data-do="drop" hidden>เปลี่ยนมือถือ</button></div>`;
+    <button type="button" class="main" data-do="random">สุ่มท่า</button></div>`;
   pun.q=x=>s.el.querySelector(x);
   pun.q('h1').textContent=s.c.title;
   pun.q('.ctl').addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;b.blur();
     if(b.dataset.g){pun.group=b.dataset.g;punUI()}
-    else ({random:drawPose,shoot,save:saveShot,drop:camDrop})[b.dataset.do]();
+    else drawPose();
   });
   pun.q('.pose img').addEventListener('error',()=>{if(pun.q('.pose img').hasAttribute('src'))poseHint('เปิดรูปไม่ได้: '+pun.file)});
-  s.onShow=()=>{s.el.classList.toggle('cam',s.at===1);if(S[cur]===s&&s.at===1)camStart();punUI()};
   poseHint('เลือกจำนวนคน แล้วกดสุ่มท่า');
   punUI();
 }
 function poseHint(t){pun.q('.pose img').hidden=true;pun.q('.hint').hidden=false;pun.q('.hint p').textContent=t}
 function drawPose(){
   const all=DATA.poses[pun.group], g=pun.group;
-  resetShot();
   if(!all.length){poseHint(`ยังไม่มีรูปท่า ${g} คน ใส่รูปในโฟลเดอร์ poses/${g} ก่อน`);return}
   // สุ่มไม่ซ้ำจนกว่าจะครบทั้งโฟลเดอร์
   let bag=(pun.bags[g]||[]).filter(f=>all.includes(f));
@@ -219,78 +210,4 @@ function drawPose(){
   const i=pun.q('.pose img');i.src=filePath(f);i.hidden=false;pun.q('.hint').hidden=true;
   i.style.animation='none';void i.offsetWidth;i.style.animation='';
 }
-function punUI(){
-  if(!pun.s)return;
-  const camOn=!!cam.stream, step=pun.s.at===1;
-  pun.s.el.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===pun.group));
-  pun.q('[data-do=shoot]').hidden=!(step&&(camOn||pun.state==='photo'));
-  pun.q('[data-do=shoot]').textContent=pun.state==='photo'?'ถ่ายใหม่':'ถ่ายรูป';
-  pun.q('[data-do=save]').hidden=!(step&&pun.state==='photo');
-  pun.q('[data-do=drop]').hidden=!(step&&cam.conn);
-  pun.q('.join').hidden=camOn||pun.state==='photo';
-  pun.q('.shot').hidden=pun.state!=='photo';
-}
-function resetShot(){clearInterval(pun.timer);pun.q('.num').textContent='';pun.state='live';punUI()}
-function shoot(){
-  if(pun.s.at!==1||S[cur]!==pun.s||pun.state==='count')return;
-  if(pun.state==='photo'){resetShot();return}
-  if(!cam.stream){toast('ยังไม่ได้เชื่อมต่อกล้องมือถือ');return}
-  pun.state='count';let n=3;const num=pun.q('.num');num.textContent=n;
-  pun.timer=setInterval(()=>{
-    if(--n>0){num.textContent=n;return}
-    clearInterval(pun.timer);num.textContent='';
-    const v=pun.q('video');
-    if(!v.videoWidth){resetShot();toast('ภาพจากกล้องยังไม่มา ลองอีกครั้ง');return}
-    const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
-    pun.q('.shot').src=c.toDataURL('image/jpeg',.92);pun.state='photo';punUI();
-  },1000);
-}
-function saveShot(){const t=new Date(),z=n=>String(n).padStart(2,'0');mk('a',{href:pun.q('.shot').src,download:`pose-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.jpg`}).click()}
-
-/* ---------- กล้องมือถือ ---------- */
-const CAM_PREFIX='gi-cam-';
-const cam={peer:null,ready:false,code:'',conn:null,call:null,tok:'',stream:null};
-function camMsg(t){if(pun.q)pun.q('.camMsg').textContent=t}
-function camStart(){
-  if(cam.peer&&!cam.peer.destroyed)return;
-  if(typeof Peer==='undefined'){camMsg('โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช');return}
-  const A='abcdefghjkmnpqrstuvwxyz23456789';
-  cam.code=[...crypto.getRandomValues(new Uint8Array(8))].map(n=>A[n%A.length]).join('');
-  cam.ready=false;camMsg('กำลังเตรียมกล้อง');
-  const peer=cam.peer=new Peer(CAM_PREFIX+cam.code);
-  peer.on('open',()=>{if(cam.peer!==peer)return;cam.ready=true;camQR()});
-  peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{if(peer.disconnected&&!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
-  peer.on('error',e=>{if(cam.peer===peer&&!cam.ready){peer.destroy();cam.peer=null;camMsg('เชื่อมต่อไม่ได้ ('+e.type+') กดย้อนกลับแล้วกลับมาหน้านี้ใหม่')}});
-  peer.on('connection',c=>{
-    const tok=String(c.metadata&&c.metadata.tok||'').slice(0,40);
-    c.on('open',()=>{
-      if(cam.conn&&cam.conn.open&&cam.tok!==tok){c.send({t:'busy'});return}   // รับกล้องทีละเครื่อง
-      const old=cam.conn;cam.conn=c;cam.tok=tok;if(old&&old!==c)old.close();
-      c.send({t:'ok'});punUI();
-    });
-    c.on('data',d=>{if(c===cam.conn&&d&&d.t==='shoot')shoot()});
-    c.on('close',()=>{if(c===cam.conn)camLost()});
-  });
-  peer.on('call',m=>{
-    if(!cam.conn||m.peer!==cam.conn.peer){m.close();return}
-    const old=cam.call;cam.call=m;if(old)old.close();
-    m.on('stream',st=>{if(cam.call!==m)return;cam.stream=st;const v=pun.q('video');v.srcObject=st;v.play().catch(()=>{});punUI()});
-    m.on('close',()=>{if(cam.call===m)camLost()});
-    m.answer();
-  });
-}
-function camQR(){
-  const box=pun.q('.qr');box.replaceChildren();
-  if(!/^https?:$/.test(location.protocol)){camMsg('ต้องเปิดจากลิงก์เว็บ มือถือถึงจะเชื่อมต่อได้');return}
-  const url=new URL('camera.html',location.href);url.search='';url.hash=cam.code;
-  try{new QRCode(box,{text:url.href,width:360,height:360,correctLevel:QRCode.CorrectLevel.M})}catch(e){box.textContent=url.href}
-  camMsg('สแกนด้วยมือถือที่จะใช้ถ่าย');
-}
-function camLost(){
-  const m=cam.call,c=cam.conn;cam.call=cam.conn=cam.stream=null;cam.tok='';
-  try{m&&m.close()}catch(e){}try{c&&c.close()}catch(e){}
-  if(pun.state==='count')resetShot();
-  pun.q('video').srcObject=null;punUI();
-}
-function camDrop(){const c=cam.conn;try{c&&c.send({t:'bye'})}catch(e){}cam.conn=null;setTimeout(()=>{try{c&&c.close()}catch(e){}},400);camLost();
-  if(cam.peer)cam.peer.destroy();cam.peer=null;resetShot();setTimeout(camStart,600)}   // รหัสใหม่ เครื่องเก่าต่อกลับมาไม่ได้
+function punUI(){pun.s.el.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===pun.group))}

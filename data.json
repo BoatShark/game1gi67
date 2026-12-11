@@ -5,8 +5,7 @@
                  "fullscreen":  "KeyF",
                  "settings":  "KeyP",
                  "stop":  "KeyX",
-                 "random":  "KeyR",
-                 "shoot":  "Space"
+                 "random":  "KeyR"
              },
     "popups":  [
 

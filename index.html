@@ -39,14 +39,12 @@ button:focus-visible{outline:3px solid #8fbcff;outline-offset:2px}
 <input type="file" id="pick" hidden>
 <div id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="extras.js"></script>
 <script>
 /* =====================================================================
    ลำดับสไลด์ แก้ตรงนี้ได้เลย เพิ่ม ลบ หรือสลับบรรทัดก็ได้
      game   = หน้าเว็บเกม
-     punish = หน้าบทลงโทษ (สุ่มท่า + กล้องมือถือ)
+     punish = หน้าบทลงโทษ (สุ่มท่า)
      accept = สไลด์ที่แนบไฟล์ได้ ('slides' = รูป/PDF/วิดีโอ, 'video' = วิดีโอ)
      files  = ใส่ไฟล์ในโฟลเดอร์แทนการแนบ เช่น files:['media/vtr.mp4']
    id ของแต่ละสไลด์ห้ามซ้ำกัน
