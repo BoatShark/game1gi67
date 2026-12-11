@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ปัจฉิม พี่ ม.6</title>
+<script>/* สไลด์ใช้บนคอมเท่านั้น มือถือเข้าเกมโหวตเลย */
+if(/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent))location.replace('game2.html'+location.hash);</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@500;600&display=swap">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:18px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow:hidden}
+.slide{position:fixed;inset:0;visibility:hidden;opacity:0;background:var(--bg,#000)}
+.slide.on{visibility:visible;opacity:1;transition:opacity .35s ease-out}
+.slide>iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.step{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.step:not(.on){visibility:hidden}
+.cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:5vw;text-align:center}
+.cover h1{font:600 clamp(52px,12vw,200px)/1.3 "Mitr","IBM Plex Sans Thai",sans-serif;margin:0;text-wrap:balance}
+.cover p{margin:-16px 0 0;max-width:34em}
+.slide.drag{outline:6px solid #fff;outline-offset:-6px}
+button{font:inherit;font-weight:600;min-height:48px;padding:8px 22px;border-radius:14px;border:1px solid #fff;background:#fff;color:#1450c8;cursor:pointer}
+button:focus-visible{outline:3px solid #8fbcff;outline-offset:2px}
+#bar{position:fixed;right:16px;top:16px;display:flex;gap:8px;z-index:5;transition:opacity .3s}
+#bar button{font-size:15px;font-weight:500;min-height:40px;padding:4px 14px;background:#0a2a6be6;color:#fff;border-color:#fff6}
+.idle #bar{opacity:0;pointer-events:none}
+.idle{cursor:none}
+#toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);max-width:90vw;background:#0a2a6b;border:1px solid #fff5;border-radius:12px;padding:10px 18px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:6}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="deck"></div>
+<div id="bar" hidden><button type="button" id="change">เปลี่ยนไฟล์</button><button type="button" id="remove">เอาไฟล์ออก</button></div>
+<input type="file" id="pick" hidden>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+/* =====================================================================
+   ลำดับสไลด์ แก้ตรงนี้ได้เลย เพิ่ม ลบ หรือสลับบรรทัดก็ได้
+     game   = หน้าเว็บเกม
+     accept = สไลด์ที่แนบไฟล์ได้ ('slides' = รูป/PDF/วิดีโอ, 'video' = วิดีโอ)
+     files  = ใส่ไฟล์ในโฟลเดอร์แทนการแนบ เช่น files:['media/vtr.mp4']
+   id ของแต่ละสไลด์ห้ามซ้ำกัน
+   ===================================================================== */
+const SLIDES=[
+  {id:'patchim', title:'ปัจฉิม พี่ ม.6', accept:'slides', bg:'#1450c8'},
+  {id:'jigsaw',  title:'JigSaw game',   game:'jigsawGame1/index.html'},
+  {id:'most',    title:'ใครที่สุด...',   game:'game2.html'},
+  {id:'vtr',     title:'VTR video',     accept:'video', bg:'#1450c8'},
+];
+
+const $=s=>document.querySelector(s);
+const ACCEPT={slides:'image/*,video/*,application/pdf,.pdf',video:'video/*'};
+const HINT={slides:'รองรับรูปภาพ (เลือกหลายรูปได้) PDF หรือวิดีโอ',video:'รองรับไฟล์วิดีโอ เช่น MP4'};
+let cur=-1, tt=null, idleT=null;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4000)}
+
+/* ---------- เก็บไฟล์ที่แนบไว้ในเบราว์เซอร์เครื่องนี้ ---------- */
+function db(mode,fn){return new Promise((ok,no)=>{
+  const r=indexedDB.open('gi-deck',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('files');
+  r.onerror=()=>no(r.error);
+  r.onsuccess=()=>{const t=r.result.transaction('files',mode),q=fn(t.objectStore('files'));
+    t.oncomplete=()=>{r.result.close();ok(q.result)};t.onabort=t.onerror=()=>{r.result.close();no(t.error)}};
+})}
+
+/* ---------- สร้างสไลด์ ---------- */
+const S=SLIDES.map(c=>{
+  const el=document.createElement('section');el.className='slide';el.setAttribute('aria-label',c.title);
+  if(c.bg)el.style.setProperty('--bg',c.bg);
+  $('#deck').append(el);
+  const s={c,el,steps:[],at:0,urls:[],gen:0};
+  if(c.game){
+    s.frame=document.createElement('iframe');s.frame.src=c.game;s.frame.title=c.title;s.frame.allow='fullscreen; autoplay; clipboard-write';
+    s.frame.addEventListener('load',()=>{tellFs();if(S[cur]===s)s.frame.contentWindow.focus()});
+    el.append(s.frame);
+  }else{
+    el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});
+    el.addEventListener('dragleave',()=>el.classList.remove('drag'));
+    el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');attach(s,[...e.dataTransfer.files])});
+    cover(s);
+  }
+  return s;
+});
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>e.preventDefault());
+
+function cover(s){
+  const d=document.createElement('div');d.className='cover';
+  const h=document.createElement('h1');h.textContent=s.c.title;d.append(h);
+  if(s.c.accept){
+    const b=document.createElement('button');b.type='button';b.textContent=s.c.accept==='video'?'แนบวิดีโอ':'แนบไฟล์';
+    b.addEventListener('click',()=>choose(s));
+    const p=document.createElement('p');p.textContent=HINT[s.c.accept]+' หรือลากไฟล์มาวางที่นี่';
+    d.append(b,p);
+  }
+  s.el.replaceChildren(d);
+}
+
+const kindOf=(type,name)=>/^image\//.test(type)||/\.(jpe?g|png|webp|gif|svg|avif)$/i.test(name)?'image'
+  :/^video\//.test(type)||/\.(mp4|webm|mov|m4v|ogv)$/i.test(name)?'video'
+  :type==='application/pdf'||/\.pdf$/i.test(name)?'pdf':'';
+
+async function build(s,items){ // items: [{name,type,blob?,url?}]
+  const gen=++s.gen, steps=[], urls=[];
+  for(const it of items){
+    const k=kindOf(it.type||'',it.name);
+    let url=it.url;
+    if(it.blob&&k!=='pdf'){url=URL.createObjectURL(it.blob);urls.push(url)}
+    if(k==='image'){const e=new Image();e.src=url;e.alt='';steps.push({el:e})}
+    else if(k==='video'){
+      const e=document.createElement('video');e.src=url;e.controls=true;e.playsInline=true;e.preload='metadata';
+      e.addEventListener('error',()=>toast('เล่นวิดีโอนี้ไม่ได้ ลองแปลงเป็น MP4 (H.264)'));steps.push({el:e,video:true})}
+    else if(k==='pdf'){
+      if(typeof pdfjsLib==='undefined')throw Error('เปิด PDF ไม่ได้ ตรวจอินเทอร์เน็ต');
+      pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const doc=await pdfjsLib.getDocument(it.blob?{data:await it.blob.arrayBuffer()}:url).promise;
+      for(let n=1;n<=doc.numPages;n++){const e=document.createElement('canvas');let done=false;
+        steps.push({el:e,async draw(){if(done)return;done=true;
+          const pg=await doc.getPage(n),v=pg.getViewport({scale:1}),z=Math.min(1920/v.width,1920/v.height),w=pg.getViewport({scale:z});
+          e.width=w.width;e.height=w.height;await pg.render({canvasContext:e.getContext('2d'),viewport:w}).promise}})}
+    }
+  }
+  if(gen!==s.gen){urls.forEach(URL.revokeObjectURL);return}
+  clear(s);
+  s.steps=steps;s.urls=urls;s.at=0;
+  steps.forEach(x=>x.el.classList.add('step'));
+  if(steps.length)s.el.replaceChildren(...steps.map(x=>x.el));else cover(s);
+  showStep(s);bar();
+}
+function clear(s){s.steps.forEach(x=>{if(x.video){x.el.pause();x.el.removeAttribute('src')}});s.urls.forEach(u=>URL.revokeObjectURL(u));s.steps=[];s.urls=[]}
+function showStep(s){
+  s.steps.forEach((x,i)=>{const on=i===s.at;x.el.classList.toggle('on',on);if(x.video&&!(on&&S[cur]===s))x.el.pause()});
+  for(const x of [s.steps[s.at],s.steps[s.at+1]])if(x&&x.draw)x.draw().catch(()=>toast('แสดงหน้า PDF นี้ไม่ได้'));
+}
+
+/* ---------- แนบไฟล์ ---------- */
+let target=null;
+function choose(s){target=s;const i=$('#pick');i.value='';i.accept=ACCEPT[s.c.accept];i.multiple=s.c.accept==='slides';i.click()}
+$('#pick').addEventListener('change',e=>{if(target)attach(target,[...e.target.files])});
+async function attach(s,files){
+  if(!files.length)return;
+  const ok=files.filter(f=>{const k=kindOf(f.type,f.name);return s.c.accept==='video'?k==='video':k});
+  if(!ok.length){toast(/\.(pptx?|key)$/i.test(files[0].name)?'เปิด PowerPoint ในเว็บไม่ได้ ให้บันทึกเป็น PDF ก่อนแล้วแนบใหม่':'ไฟล์ชนิดนี้ใช้กับสไลด์นี้ไม่ได้');return}
+  ok.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const list=(s.c.accept==='video'?ok.slice(0,1):ok).map(f=>({name:f.name,type:f.type,blob:f}));
+  try{await build(s,list)}catch(e){toast(e.message||'เปิดไฟล์ไม่ได้');return}
+  try{await db('readwrite',o=>o.put(list,s.c.id));toast('แนบไฟล์แล้ว')}
+  catch(e){toast('แสดงไฟล์ได้ แต่บันทึกไว้ไม่ได้ ต้องแนบใหม่หลังรีเฟรช')}
+}
+$('#change').addEventListener('click',e=>{e.currentTarget.blur();choose(S[cur])});
+$('#remove').addEventListener('click',async e=>{
+  e.currentTarget.blur();const s=S[cur];
+  if(!confirm('เอาไฟล์ออกจากสไลด์นี้?'))return;
+  try{await db('readwrite',o=>o.delete(s.c.id))}catch(x){}
+  s.gen++;clear(s);s.at=0;cover(s);bar();
+});
+function bar(){const s=S[cur];$('#bar').hidden=!(s&&s.c.accept&&!s.c.files&&s.steps.length)}
+
+for(const s of S)if(!s.c.game)(async()=>{
+  if(s.c.files)return build(s,s.c.files.map(u=>({name:u,url:u})));
+  const list=await db('readonly',o=>o.get(s.c.id));
+  if(list&&!s.gen)await build(s,list);
+})().catch(e=>{console.error(e);toast('เปิดไฟล์ของสไลด์ '+s.c.title+' ไม่ได้')});
+
+/* ---------- เลื่อนสไลด์ ---------- */
+function go(i,last){
+  if(i<0||i>=S.length||i===cur)return;
+  cur=i;const s=S[i];
+  S.forEach((x,k)=>{x.el.classList.toggle('on',k===i);if(!x.c.game)showStep(x)});
+  if(!s.c.game){s.at=last?Math.max(0,s.steps.length-1):0;showStep(s)}
+  try{history.replaceState(null,'','#'+(i+1))}catch(e){}
+  if(s.frame)s.frame.contentWindow.focus();
+  else{if(document.activeElement)document.activeElement.blur();window.focus()}
+  bar();wake();
+}
+function next(){const s=S[cur];if(s.at<s.steps.length-1){s.at++;showStep(s)}else go(cur+1)}
+function prev(){const s=S[cur];if(s.at>0){s.at--;showStep(s)}else go(cur-1,true)}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();e.stopPropagation();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();e.stopPropagation();prev()}
+  else if(e.code==='KeyF'&&!e.repeat){e.preventDefault();fs(!document.fullscreenElement)}
+  else if(e.code==='Space'&&!e.repeat&&!(e.target.closest&&e.target.closest('button'))){
+    const x=S[cur].steps[S[cur].at];
+    if(x&&x.video){e.preventDefault();e.stopPropagation();x.el.paused?x.el.play().catch(()=>{}):x.el.pause()}
+  }
+},true);
+
+/* ---------- เต็มจอ และข้อความจากเกม ---------- */
+function fs(on){try{const p=on?(document.fullscreenElement?null:document.documentElement.requestFullscreen({navigationUI:'hide'})):(document.fullscreenElement?document.exitFullscreen():null);if(p)p.catch(()=>{})}catch(e){}}
+function tellFs(){const on=!!document.fullscreenElement;for(const s of S)if(s.frame&&s.frame.contentWindow)s.frame.contentWindow.postMessage({deckFs:on},'*')}
+document.addEventListener('fullscreenchange',tellFs);
+window.addEventListener('message',e=>{
+  const s=S[cur];if(!s||!s.frame||e.source!==s.frame.contentWindow)return;
+  const d=e.data&&e.data.deck;
+  if(d==='next')next();else if(d==='prev')prev();
+  else if(d==='fs-on')fs(true);else if(d==='fs-off')fs(false);else if(d==='fs')fs(!document.fullscreenElement);
+});
+
+function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>{const s=S[cur];if(s&&s.steps.length)document.body.classList.add('idle')},2500)}
+document.addEventListener('pointermove',wake);
+
+go(Math.min(S.length,Math.max(1,parseInt(location.hash.slice(1),10)||1))-1);
+</script>
+</body>
+</html>

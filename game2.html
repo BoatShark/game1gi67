@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="th" data-v="home">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ใครที่สุด</title>
+<meta name="claude:search" content="เกมโหวตแบบ Kahoot สำหรับทั้งห้อง: โฮสต์เปิดห้องได้ PIN หกหลัก ผู้เล่นเข้าด้วยมือถือโดยพิมพ์แค่ชื่อเล่น แล้วโหวตว่าใครเข้ากับแต่ละคำถามที่สุดภายในเวลาที่กำหนด หน้าตาขาวเรียบ ตัวอักษรใหญ่ มีโหมดทดลองที่มีผู้เล่นจำลอง">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Mitr:wght@500;600&display=swap">
+<style>
+/* IDEA: งานประกาศรางวัล "ที่สุด" ตราโบว์เป็นสัญลักษณ์ของเกม
+   COLOUR: สีเต็มจอบอกช่วงของเกม แดง=รวมตัว/จบ ขาว=คิดและโหวต เขียว=ส่งแล้ว เหลือง=เฉลย
+   TYPE: Mitr สำหรับหัวข้อ, IBM Plex Sans Thai สำหรับเนื้อหา */
+:root{color-scheme:light;--bg:#fff;--ink:#141414;--mute:#6d6d6d;--line:#e7e7e7;--soft:#f5f5f5;--acc:#cf1f3a;--accs:#fbe9ec}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--ink)}
+body{margin:0;font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1040px;margin:0 auto;padding:clamp(20px,4vw,48px) max(5vw,16px) 64px}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance;font-weight:700}
+.mute{color:var(--mute)}
+button,input,textarea{font:inherit;color:inherit}
+.btn{min-height:48px;padding:10px 22px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:#fff;font-weight:600;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible,.nb:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+label{display:block;font-weight:600;margin:0 0 6px}
+.msg{min-height:1.5em;color:var(--acc);margin:10px 0 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:28px;font-size:14px}
+.brand{font-weight:700;letter-spacing:.01em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="seal" viewBox="0 0 100 100"><g fill="var(--seal)"><rect x="17" y="17" width="66" height="66" rx="5"/><rect x="17" y="17" width="66" height="66" rx="5" transform="rotate(22.5 50 50)"/><rect x="17" y="17" width="66" height="66" rx="5" transform="rotate(45 50 50)"/><rect x="17" y="17" width="66" height="66" rx="5" transform="rotate(67.5 50 50)"/></g><path fill="var(--sealT)" d="M50 26l7 15.5 17 1.8-12.700 11.400 3.600 16.600L50 62.800 35.100 71.300l3.600-16.600L26 43.300l17-1.800z"/></symbol></svg>
+  <div class="top"><span class="brand">ใครที่สุด</span><span class="tools"><button type="button" class="tool" id="sndBtn">เสียง: ปิด</button><button type="button" class="tool" id="fsBtn">เต็มจอ</button></span></div>
+
+  <!-- HOME -->
+  <style>
+  .home{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center}
+  .home h1{font-size:clamp(44px,8vw,88px);line-height:1}
+  .home h1 em{font-style:normal;color:var(--acc)}
+  .home .lead{font-size:18px;margin:16px 0 0;max-width:30em}
+  .card{border:1px solid var(--line);border-radius:16px;padding:clamp(20px,3vw,32px)}
+  .card .f{margin-bottom:16px}
+  #pin{font-size:28px;letter-spacing:.2em;text-align:center;font-weight:700}
+  .link{background:none;border:0;padding:8px 0;color:var(--mute);text-decoration:underline;cursor:pointer;min-height:44px}
+  @media(max-width:700px){.home{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <section class="view home" id="home">
+    <div>
+      <svg class="seal" aria-hidden="true"><use href="#seal"/></svg>
+      <h1>ใคร<em>ที่สุด</em><br>ในรุ่นพี่</h1>
+      <p class="lead mute">ใส่ PIN จากจอหน้าห้อง แล้วโหวตพี่ที่ใช่ที่สุดให้ทันเวลา</p>
+    </div>
+    <form class="card" id="joinForm" autocomplete="off">
+      <div class="f"><label for="pin">PIN ห้อง</label><input id="pin" inputmode="numeric" maxlength="7" placeholder="000000"></div>
+      <div class="f"><label for="nick">ชื่อเล่นของเรา</label><input id="nick" maxlength="20" placeholder="เช่น ต้นข้าว"></div>
+      <button class="btn" id="joinBtn" style="width:100%">เข้าร่วม</button>
+      <p class="msg" aria-live="polite" id="joinMsg"></p>
+      <button type="button" class="link" id="toHost">เปิดห้องสำหรับโฮสต์</button>
+    </form>
+  </section>
+
+  <!-- HOST SETUP -->
+  <style>
+  .setup h2{font-size:clamp(28px,4vw,40px);margin-bottom:8px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin:24px 0}
+  textarea{min-height:320px;resize:vertical;line-height:1.6}
+  .secrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .secrow input{width:110px;text-align:center;font-weight:700;font-size:20px}
+  .acts{display:flex;gap:12px;flex-wrap:wrap}
+  @media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <section class="view setup" id="hostSetup" hidden>
+    <h2>ตั้งค่าห้อง</h2>
+    <p class="mute">แก้คำถามหรือรายชื่อได้ บรรทัดละหนึ่งรายการ รายชื่อเขียนแบบ ชื่อเล่น | ชื่อจริง</p>
+    <div class="secrow" style="margin-top:20px"><label for="sec" style="margin:0">เวลาต่อข้อ</label><input id="sec" type="number" min="5" max="120" value="20"><span class="mute">วินาที เท่ากันทุกข้อ</span></div>
+    <div class="grid2">
+      <div><label for="qs">คำถาม</label><textarea id="qs"></textarea></div>
+      <div><label for="ns">รายชื่อรุ่นพี่ <span class="mute" id="nCount"></span></label><textarea id="ns"></textarea></div>
+    </div>
+    <div class="acts">
+      <button class="btn" id="mkRoom">สร้างห้อง</button>
+      <button class="btn ghost" id="mkDemo">ลองโหมดทดลอง</button>
+      <button class="btn ghost" id="resetDef">คืนค่าเริ่มต้น</button>
+      <button class="btn ghost" id="backHome">กลับ</button>
+    </div>
+    <p class="msg" aria-live="polite" id="setupMsg"></p>
+  </section>
+
+  <!-- HOST LOBBY -->
+  <style>
+  .lobby{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:32px}
+  .pinlbl{font-size:18px;font-weight:600}
+  .pinbig{font-size:clamp(64px,12vw,132px);font-weight:700;line-height:1;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+  .url{font-size:18px;word-break:break-all;margin-top:12px}
+  #qr{width:196px;height:196px;padding:8px;border:1px solid var(--line);border-radius:12px;background:#fff}
+  #qr:empty{display:none}
+  #qr img,#qr canvas{width:100%!important;height:auto!important;display:block}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:18px}
+  .chip.off{opacity:.4}
+  .chip button{border:0;background:var(--soft);border-radius:999px;width:32px;height:32px;cursor:pointer;color:var(--mute)}
+  .lrow{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:28px}
+  .count{font-size:22px;font-weight:700}
+  @media(max-width:700px){.lobby{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <section class="view" id="hLobby" hidden>
+    <div class="lobby">
+      <div>
+        <div class="pinlbl mute">PIN ห้อง</div>
+        <div class="pinbig" id="hPin"></div>
+        <div class="url" id="hUrl"></div>
+      </div>
+      <div id="qr"></div>
+    </div>
+    <div class="lrow"><span class="count" id="hCount">ยังไม่มีผู้เล่น</span><button class="btn" id="startBtn" disabled>เริ่มเกม</button></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <!-- HOW TO PLAY -->
+  <style>
+  .how h2{font-size:clamp(40px,6vw,76px)}
+  .how ol{list-style:none;counter-reset:s;margin:28px 0 36px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,2.500vw,36px)}
+  .how li{counter-increment:s;border-top:3px solid var(--acc);padding-top:12px;font-size:clamp(17px,1.700vw,22px);line-height:1.5}
+  .how li::before{content:counter(s);display:block;font:600 clamp(48px,6vw,80px)/1.3 var(--disp);color:var(--acc)}
+  .how li b{display:block;font:600 clamp(22px,2.300vw,30px)/1.4 var(--disp);margin-bottom:4px}
+  @media(max-width:800px){.how ol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+  </style>
+  <section class="view how" id="hHow" hidden>
+    <h2>วิธีเล่น</h2>
+    <ol>
+      <li><b>อ่านคำถาม</b>คำถามขึ้นทั้งบนจอใหญ่และในมือถือ มีทั้งหมด <span id="howQ"></span> ข้อ</li>
+      <li><b>เลือกพี่ที่ใช่</b>เลื่อนหาหรือพิมพ์ชื่อเล่นพี่ในมือถือ แล้วแตะที่ชื่อ</li>
+      <li><b>กดโหวตให้ทัน</b>มีเวลาข้อละ <span id="howS"></span> วินาที โหวตได้คนละ 1 ชื่อ ส่งแล้วแก้ไม่ได้</li>
+      <li><b>ลุ้นผลบนจอ</b>พี่ที่ได้โหวตเยอะสุดคือ “ที่สุด” ของข้อนั้น</li>
+    </ol>
+    <div class="acts"><button class="btn" id="goBtn">เริ่มข้อแรก</button></div>
+  </section>
+
+  <!-- QUESTION (host + player share parts) -->
+  <style>
+  .qhead{display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:600}
+  .bar{height:10px;background:var(--soft);border-radius:999px;overflow:hidden;margin:14px 0 28px}
+  .bar i{display:block;height:100%;width:100%;background:var(--ink);transition:width .25s linear}
+  .bar.hot i{background:var(--acc)}
+  .qtext{font-size:clamp(32px,6vw,64px);line-height:1.12}
+  .bigT{font-size:clamp(72px,14vw,160px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .hqrow{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-top:40px;padding-top:24px;border-top:1px solid var(--line)}
+  .ans{font-size:22px}
+  .ans b{font-size:44px;font-variant-numeric:tabular-nums}
+  </style>
+  <section class="view" id="hQ" hidden>
+    <div class="qhead"><span id="hProg"></span><span class="mute">โหวตได้คนละ 1 ชื่อ</span></div>
+    <div class="bar" id="hBarW"><i id="hBar"></i></div>
+    <h2 class="qtext" id="hQt"></h2>
+    <div class="hqrow">
+      <div class="bigT" id="hT"></div>
+      <div class="ans">โหวตแล้ว <b id="hAns">0</b> <span class="mute" id="hOf"></span></div>
+      <button class="btn ghost" id="closeBtn">ปิดโหวตเลย</button>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <style>
+  .rq{font-size:clamp(20px,3vw,28px);font-weight:600;color:var(--mute)}
+  .wins{display:flex;flex-wrap:wrap;gap:12px 40px;margin:18px 0 6px}
+  .win b{display:block;font-size:clamp(56px,11vw,120px);line-height:1;color:var(--acc)}
+  .win span{font-size:18px;color:var(--mute)}
+  .bars{margin-top:32px;display:grid;gap:10px}
+  .row{display:grid;grid-template-columns:28px minmax(80px,180px) minmax(0,1fr) 40px;gap:12px;align-items:center;font-size:18px}
+  .row .rk{color:var(--mute);font-variant-numeric:tabular-nums}
+  .row .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .track{height:28px;background:var(--soft);border-radius:6px;overflow:hidden}
+  .track i{display:block;height:100%;background:var(--ink);border-radius:6px}
+  .row:first-child .track i{background:var(--acc)}
+  .row .ct{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .ract{display:flex;justify-content:flex-end;margin-top:32px}
+  .mine{margin-top:16px;padding:12px 16px;background:var(--soft);border-radius:10px}
+  </style>
+  <section class="view" id="hR" hidden>
+    <div class="qhead"><span id="hRProg"></span></div>
+    <p class="rq" id="hRq"></p>
+    <div id="hWin"></div>
+    <div class="bars" id="hBars"></div>
+    <div class="ract"><button class="btn" id="nextBtn">ข้อต่อไป</button></div>
+  </section>
+
+  <!-- END SUMMARY -->
+  <style>
+  .sum h2{font-size:clamp(32px,5vw,52px)}
+  .champ{margin:16px 0 28px;font-size:20px}
+  .champ b{color:var(--acc)}
+  table{width:100%;border-collapse:collapse;font-size:17px}
+  th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:14px;color:var(--mute);font-weight:600}
+  td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.w{font-weight:700}
+  @media(max-width:600px){table{font-size:15px}th:first-child,td:first-child{display:none}}
+  </style>
+  <section class="view sum" id="hEnd" hidden>
+    <h2>สรุปผลโหวต</h2>
+    <p class="champ" id="champ"></p>
+    <table><thead><tr><th>ข้อ</th><th>คำถาม</th><th>ที่สุดคือ</th><th class="n">โหวต</th></tr></thead><tbody id="sumBody"></tbody></table>
+    <div class="acts" style="margin-top:28px"><button class="btn" id="copyBtn">คัดลอกผลทั้งหมด</button><button class="btn ghost" id="againBtn">กลับไปตั้งค่า</button></div>
+    <p class="msg" aria-live="polite" id="copyMsg" style="color:var(--mute)"></p>
+  </section>
+
+  <!-- PLAYER -->
+  <style>
+  .pc{max-width:560px;margin:0 auto;text-align:center}
+  .pc h2{font-size:clamp(28px,7vw,40px)}
+  .who{display:inline-block;margin-top:14px;padding:8px 18px;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:20px}
+  .pq{max-width:720px;margin:0 auto}
+  .pq .qtext{font-size:clamp(26px,6vw,40px)}
+  .pqtop{display:flex;justify-content:space-between;font-weight:600}
+  .pT{font-weight:700;font-variant-numeric:tabular-nums}
+  #srch{margin:18px 0 12px;font-size:18px}
+  .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding-bottom:96px}
+  .nb{min-height:64px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;text-align:left;line-height:1.25}
+  .nb b{display:block;font-size:19px}
+  .nb span{font-size:13px;color:var(--mute)}
+  .nb.on{border-color:var(--acc);background:var(--accs);box-shadow:inset 0 0 0 1px var(--acc)}
+  .nb[hidden]{display:none}
+  .dock{position:fixed;left:0;right:0;bottom:0;padding:12px max(5vw,16px) calc(12px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);border-top:1px solid var(--line)}
+  .dock .btn{width:100%;max-width:720px;display:block;margin:0 auto;background:var(--acc);border-color:var(--acc)}
+  .empty{grid-column:1/-1;color:var(--mute);padding:20px 0}
+  .net{position:fixed;top:0;left:0;right:0;background:var(--ink);color:#fff;text-align:center;padding:8px;font-size:14px;z-index:5}
+  </style>
+
+  <!-- THEME -->
+  <style>
+  :root{--red:#c8102e;--yel:#ffd23f;--blk:#191314;--bg:#fff;--ink:var(--blk);--mute:#675f60;--line:#e2dcdc;--soft:#f4efef;--acc:var(--red);--btn:var(--blk);--btnT:#fff;--seal:var(--yel);--sealT:var(--red);--disp:"Mitr","IBM Plex Sans Thai",sans-serif}
+  :root:is([data-v=home],[data-v=hLobby],[data-v=hHow],[data-v=pWait],[data-v=hEnd],[data-v=pEnd]){--bg:var(--red);--ink:#fff;--mute:#ffdfe3;--line:rgba(255,255,255,.35);--soft:rgba(255,255,255,.16);--acc:var(--yel);--btn:var(--yel);--btnT:var(--blk)}
+  :root:is([data-v=hR],[data-v=pR]){--bg:var(--yel);--mute:#5c4700;--line:rgba(25,19,20,.25);--soft:rgba(25,19,20,.1);--acc:var(--red);--seal:var(--red);--sealT:var(--yel)}
+  :root[data-v=pSent]{--bg:#0b6b4f;--ink:#fff;--mute:#d3efe5;--line:rgba(255,255,255,.4);--soft:rgba(255,255,255,.16)}
+  html{min-height:100%;transition:background-color .25s ease-out}body{background:none;min-height:100dvh}
+  h1,h2,.btn,.brand,.pinbig,.bigT,.win b,.who,.count,.nb b{font-family:var(--disp);font-weight:600}
+  button,.btn{touch-action:manipulation}
+  .wrap{max-width:1180px}
+  .btn{background:var(--btn);border-color:var(--btn);color:var(--btnT);min-height:52px;border-radius:14px;font-size:18px;transition:transform .15s ease-out,opacity .15s}
+  .btn:active:not(:disabled),.nb:active,.tool:active{transform:scale(.97)}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  input,textarea{background:#fff;color:var(--blk);border-radius:12px}
+  .brand{font-size:18px}
+  .tools{display:none;gap:8px}
+  :root:is([data-v=hLobby],[data-v=hHow],[data-v=hQ],[data-v=hR],[data-v=hEnd]) .tools{display:flex}
+  .tool{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:transparent;cursor:pointer}
+  .seal{display:block;width:120px;height:120px}
+  .card{--ink:var(--blk);--mute:#675f60;--line:#e2dcdc;--acc:var(--red);--btn:var(--red);--btnT:#fff;background:#fff;color:var(--ink);border:0;border-radius:24px}
+  .card .msg{margin:8px 0 0}
+  #pin{font-family:var(--disp);font-size:34px;color:var(--blk);padding:10px}#pin::placeholder{color:#c9c1c2}
+  .link{display:block;margin:0 auto}
+  [data-v=home] .top{display:none}
+  [data-v=home] .wrap{min-height:100dvh;display:grid;align-items:center;padding-bottom:clamp(20px,4vw,48px)}
+  .home h1{font-size:clamp(46px,9.5vw,112px);line-height:1.25;margin-top:8px}
+  .home .lead{font-size:20px;margin-top:24px}
+  @media(max-width:700px){.home .seal{width:72px;height:72px}.home .lead{font-size:17px}}
+  .pinbig{font-size:clamp(56px,10.5vw,124px);line-height:1.1;color:var(--acc);white-space:nowrap}
+  #qr{width:clamp(196px,22vw,280px);height:auto;border:0;border-radius:20px;padding:14px}
+  .chip{font-size:20px;border:0;background:var(--soft);animation:pop .25s ease-out both}
+  .chip button{width:40px;height:40px;background:transparent;color:inherit}
+  .qtext,.pq .qtext{line-height:1.35}
+  #hQt{font-size:clamp(36px,7.500vw,96px);min-height:2.7em;display:flex;align-items:center}
+  .bar{height:14px}
+  .hqrow{align-items:center}
+  .bigT{line-height:1.1}.bar.hot~.hqrow .bigT{color:var(--acc)}
+  .rq{font-family:var(--disp);font-weight:500;color:var(--ink);margin:0 0 8px}
+  .wins{align-items:center;margin:8px 0}
+  .wins .seal{width:clamp(72px,11vw,132px);height:clamp(72px,11vw,132px);flex:none;animation:spin 2s cubic-bezier(.2,.7,.2,1) both}
+  .win b{line-height:1.3;overflow-wrap:anywhere}
+  .win,.wins+p{animation:pop .3s ease-out 2s both}
+  .bars .row{animation:rise .3s ease-out both}
+  .row:nth-child(5){animation-delay:.2s!important}.row:nth-child(4){animation-delay:.55s!important}.row:nth-child(3){animation-delay:.9s!important}.row:nth-child(2){animation-delay:1.25s!important}.row:nth-child(1){animation-delay:2s!important}
+  .row{font-size:20px}.track{height:34px;border-radius:10px}.track i{border-radius:10px}
+  @media(max-width:600px){.row{grid-template-columns:20px minmax(60px,96px) minmax(0,1fr) 28px;gap:8px;font-size:17px}}
+  .pc{padding-top:8vh}.pc .seal{margin:0 auto 12px;width:112px;height:112px}
+  .pc h2{line-height:1.35}.who{border-width:2px;font-size:24px}
+  .champ{font-size:24px}
+  .pqtop{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0 6px;font-size:18px}
+  .pq .bar{position:sticky;top:44px;z-index:2;margin:0 0 18px;box-shadow:0 0 0 6px var(--bg)}
+  .pT{font-family:var(--disp);font-size:22px}
+  [data-v=pQ] .top{display:none}[data-v=pQ] .wrap{padding-top:8px}
+  .nb{border-radius:14px;transition:transform .15s ease-out}.nb.on{background:var(--red);border-color:var(--red);color:#fff;box-shadow:none}.nb.on span{color:#ffdfe3}
+  .nb b{font-size:20px}
+  th.n{text-align:right}
+  @media(min-width:701px){.wrap{padding-top:28px;padding-bottom:28px}.top{margin-bottom:20px}.hqrow{margin-top:20px;padding-top:16px}.bar{margin-bottom:20px}.bars{margin-top:16px}.ract{margin-top:20px}#hQt{min-height:2.4em}.bigT{font-size:clamp(72px,11vw,140px)}#hR .win b{font-size:clamp(56px,8vw,104px)}#hR .wins .seal{width:104px;height:104px}}
+  #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+  @keyframes pop{from{opacity:0;transform:scale(.9)}}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+  @keyframes spin{from{transform:rotate(-540deg)}}
+  </style>
+  <div class="net" id="netNote" hidden>หลุดการเชื่อมต่อ กำลังเชื่อมต่อใหม่</div>
+  <section class="view pc" id="pWait" hidden>
+    <svg class="seal" aria-hidden="true"><use href="#seal"/></svg>
+    <h2>เข้าห้องแล้ว</h2>
+    <p class="mute">รอโฮสต์เริ่มเกม ดูจอหน้าห้องได้เลย</p>
+    <div class="who" id="pName"></div>
+  </section>
+  <section class="view pq" id="pQ" hidden>
+    <div class="pqtop"><span id="pProg"></span><span class="pT" id="pT"></span></div>
+    <div class="bar" id="pBarW"><i id="pBar"></i></div>
+    <h2 class="qtext" id="pQt"></h2>
+    <input id="srch" aria-label="ค้นหาชื่อพี่" placeholder="พิมพ์ชื่อเล่นพี่เพื่อค้นหา" autocomplete="off">
+    <div class="names" id="names"></div>
+    <div class="dock"><button class="btn" id="voteBtn" disabled>เลือกชื่อก่อน</button></div>
+  </section>
+  <section class="view pc" id="pSent" hidden>
+    <p class="mute" id="pSProg"></p>
+    <h2>ส่งคำตอบแล้ว</h2>
+    <p class="mute">เราโหวต</p>
+    <div class="who" id="pPick"></div>
+    <p class="mute" style="margin-top:20px">รอเพื่อนโหวตให้ครบหรือหมดเวลา</p>
+  </section>
+  <section class="view pq" id="pR" hidden>
+    <p class="rq" id="pRq"></p>
+    <div id="pWin"></div>
+    <div class="bars" id="pBars"></div>
+    <div class="mine" id="pMine"></div>
+    <p class="mute" style="margin-top:20px">รอโฮสต์ไปข้อต่อไป</p>
+  </section>
+  <section class="view pq sum" id="pEnd" hidden>
+    <h2>จบเกมแล้ว</h2>
+    <p class="champ" id="pChamp"></p>
+    <table><thead><tr><th>ข้อ</th><th>คำถาม</th><th>ที่สุดคือ</th><th class="n">โหวต</th></tr></thead><tbody id="pSum"></tbody></table>
+  </section>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+// อยู่ในสไลด์รวม: ส่งปุ่มลูกศรให้หน้าหลักเลื่อนสไลด์ (ยกเว้นตอนพิมพ์)
+if(parent!==window)window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  const d={ArrowRight:'next',PageDown:'next',ArrowLeft:'prev',PageUp:'prev'}[e.key];
+  if(d){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({deck:d},'*')}
+},true);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PREFIX='gi-whois-most-';
+const DEF_Q=['ใครแกล้งเพื่อนบ่อยสุด','ใครเป็นตัวโดน','ใครฮอตสุด','ใครรู้จักคนมากสุด','ใครซุ่มซ่ามสุด','ใครตลกที่สุด','ถ้าซอมบี้บุกโลก ใครตายคนแรก','ใครอ้วนที่สุด','ใครผอมที่สุด','ใครดื้อที่สุด','ใคร red flag ที่สุด','ใครเสียงดังสุด','ใครเหมือนหมูที่สุด'].join('\n');
+const DEF_N=`ฟู | ธนกฤต สิรุตมานนท์
+แมทธิว | ณัฐพงศ์ธัญธร ตรีวัฒนา
+แพรว | พัฒน์นรี กิไพโรจน์
+แพรี่ | แพรธัญยา หิรัญรัตนากร
+เมเปิ้ล | ศรัณย์พร พงศ์โรจน์เผ่า
+ลิกอ | ลิกอร์ ไชยพิมล
+มิจิ | ไอรัก ฟูกูฮาระ
+ชิน | ชิน ชนินทกุล
+ชาน่า | ชัญญา แซ่จ้อง
+เหมยลิน | ณรสิตา วาณิชย์เจริญพร
+ป๊อป | ปวเรศ แอนโทนี ปราณีประชาชน
+ข้าวกล้อง | นัฏฐ์พัฒน์ พงษ์นุ่มกุล
+โอปอ | โสชญา สุนทรชัย
+จูลาย | ชลพรรษา ขำสว่าง
+ปายปาย | ปิ่นปินัทธ์ เจียรวิริยา
+บลูทอง | ธัญวิสิฏฐ์ โพธิ์ผะดุง
+กันต์ | ธีร์ จุลกัณฑ์
+เจ้าขา | วิณิชนันทน์ ตันอารีย์
+เอมมี่ | อาภากร ฉัตรพิศาล
+กร | กรณ์พงศ์ สวัสดิพงษ์
+พาย | กชพร ฉันทวิบูลย์
+เมฆแตม | ภัทรียา ลิมสัมพันธ์เจริญ
+พอช | ภัทรสิทธิ์ สินสวัสดิ์
+ซัน | สิรวิชญ์ เชยกลิ่น
+พีช | ธนพร จงสุจริต
+ไดมอน | ปวรปรัชญ์ เอี่ยมมงคลสกุล
+นาดี | รัตนาวดี โฮค
+เน | อภินัทธ์ ไวทย์รุ่งโรจน์
+ออกัส | กิตติพัศ วิโรทัย
+ปุ่น | ปุญญพัฒน์ เส็งดอนไพร
+อันนา | อันนา วิมุติสุนทร
+แป๋ว | แพรพลอย วัฒนวนาพงษ์
+สรวีย์ | สรวีย์ ปาละกวงศ์
+จิ๊บจิ๊บ | จิดาภา เกิดผล
+ฟ้า | อัญชิษา สายทอง
+ปั้น | ปัณณวิชญ์ กาน้อยดี
+แพร | กิรฏินันทน์ รุ่งจรัสนนท์
+เกทจิ๋ว | ภัคณิดา จินตวง
+นาริม | นาริม ปาร์ก`;
+
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+function show(id){const R=document.documentElement;if(R.dataset.v===id&&!document.getElementById(id).hidden)return;R.dataset.v=id;document.querySelectorAll('.view').forEach(v=>{v.hidden=v.id!==id});window.scrollTo(0,0)}
+/* ---------- เสียงและพลุกระดาษ (จอโฮสต์) ---------- */
+const FX={ac:null,on:false}; // เริ่มแบบปิดเสียงเสมอ
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+function wake(){try{FX.ac=FX.ac||new (window.AudioContext||window.webkitAudioContext)();FX.ac.resume()}catch(e){}}
+function beep(hz,at,len){if(!FX.on||!FX.ac)return;try{const o=FX.ac.createOscillator(),g=FX.ac.createGain(),s=FX.ac.currentTime+(at||0);o.type='triangle';o.frequency.value=hz;g.gain.setValueAtTime(.18,s);g.gain.exponentialRampToValueAtTime(.001,s+(len||.15));o.connect(g).connect(FX.ac.destination);o.start(s);o.stop(s+(len||.15))}catch(e){}}
+function confetti(){
+  if(calm())return;const old=$('#fx');if(old)old.remove();
+  const c=document.createElement('canvas');c.id='fx';document.body.append(c);const W=c.width=innerWidth,h=c.height=innerHeight,x=c.getContext('2d');
+  const ps=Array.from({length:120},()=>({x:W*Math.random(),y:-h*Math.random()*.5,v:h*(.35+Math.random()*.4),d:(Math.random()-.5)*120,a:Math.random()*6,s:8+Math.random()*10,c:['#c8102e','#ffffff','#191314','#0b6b4f'][Math.random()*4|0]}));
+  const t0=performance.now();
+  (function go(now){const t=(now-t0)/1000;if(t>3.5||!c.isConnected){c.remove();return}x.clearRect(0,0,W,h);for(const p of ps){x.save();x.translate(p.x+p.d*t,p.y+p.v*t);x.rotate(p.a+t*3);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()}requestAnimationFrame(go)})(t0);
+}
+function celebrate(){[523,659,784,1047].forEach((z,i)=>beep(z,i*.11,.35));confetti()}
+function sndLabel(){$('#sndBtn').textContent='เสียง: '+(FX.on?'เปิด':'ปิด')}
+sndLabel();
+$('#sndBtn').addEventListener('click',()=>{FX.on=!FX.on;store.set('snd',FX.on);sndLabel();wake();beep(660)});
+$('#fsBtn').hidden=!document.fullscreenEnabled;
+$('#fsBtn').addEventListener('click',()=>{if(parent!==window){parent.postMessage({deck:'fs'},'*');return}const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(p)p.catch(()=>{})});
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||e.target!==document.body)return;const b={hLobby:'#startBtn',hHow:'#goBtn',hR:'#nextBtn'}[document.documentElement.dataset.v];if(b){e.preventDefault();$(b).click()}});
+function msg(sel,t){$(sel).textContent=t}
+function parseNames(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split('|').map(x=>x.trim());return{n:p[0].slice(0,24),f:(p[1]||'').slice(0,60)}}).filter(x=>x.n)}
+function send(c,d){try{if(c&&c.open)c.send(d)}catch(e){}}
+function setTimer(numEl,barEl,wrapEl,leftMs,sec){const s=Math.max(0,Math.ceil(leftMs/1000));numEl.textContent=s;barEl.style.width=Math.max(0,Math.min(100,leftMs/(sec*1000)*100))+'%';wrapEl.classList.toggle('hot',s<=5)}
+function winHTML(r,N){
+  if(!r||!r.total)return '<div class="wins"><div class="win"><b>ไม่มีใครโหวต</b></div></div>';
+  return '<div class="wins"><svg class="seal" aria-hidden="true"><use href="#seal"/></svg>'+r.w.map(i=>{const x=N[i]||{n:'?',f:''};return `<div class="win"><b>${esc(x.n)}</b><span>${esc(x.f)}</span></div>`}).join('')+'</div>'+
+    `<p class="mute">${+r.max} จาก ${+r.total} โหวต${r.w.length>1?' เสมอกัน':''}</p>`}
+function barsHTML(r,N){if(!r||!r.top)return '';return r.top.map((x,k)=>`<div class="row"><span class="rk">${k+1}</span><span class="nm">${esc((N[x.i]||{n:'?'}).n)}</span><span class="track"><i style="width:${(+x.c/+r.max*100||0).toFixed(1)}%"></i></span><span class="ct">${+x.c}</span></div>`).join('')}
+function sumRows(sum,N){return sum.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.q)}</td><td class="w">${s.w.length?esc(s.w.map(j=>(N[j]||{n:'?'}).n).join(', ')):'<span class="mute">-</span>'}</td><td class="n">${+s.c||0}</td></tr>`).join('')}
+function champText(sum,N){const t={};sum.forEach(s=>s.w.forEach(j=>{t[j]=(t[j]||0)+1}));const a=Object.entries(t).sort((x,y)=>y[1]-x[1]);if(!a.length)return '';const top=a[0][1];const ws=a.filter(x=>x[1]===top).map(x=>(N[x[0]]||{n:'?'}).n);return `ได้ตำแหน่งมากที่สุด <b>${esc(ws.join(', '))}</b> ${top} ตำแหน่ง`}
+
+/* ---------- HOME ---------- */
+const hp=(location.hash.match(/\d{6}/)||[])[0];if(hp){$('#pin').value=hp;setTimeout(()=>$('#nick').focus(),0)}
+$('#nick').value=store.get('nick','');
+$('#joinForm').addEventListener('submit',e=>{e.preventDefault();
+  const pin=$('#pin').value.replace(/\D/g,'');const name=$('#nick').value.trim().slice(0,20);
+  if(pin.length!==6){msg('#joinMsg','กรอก PIN 6 หลักจากจอหน้าห้อง');return}
+  if(!name){msg('#joinMsg','พิมพ์ชื่อเล่นก่อน');return}
+  store.set('nick',name);pStart(pin,name)});
+$('#toHost').addEventListener('click',()=>{fillSetup();show('hostSetup')});
+
+/* ---------- HOST SETUP ---------- */
+function fillSetup(){const s=store.get('host',null);$('#sec').value=s?s.sec:20;$('#qs').value=s?s.qs:DEF_Q;$('#ns').value=s?s.ns:DEF_N;nCount()}
+function nCount(){$('#nCount').textContent=parseNames($('#ns').value).length+' คน'}
+$('#ns').addEventListener('input',nCount);
+$('#resetDef').addEventListener('click',()=>{$('#sec').value=20;$('#qs').value=DEF_Q;$('#ns').value=DEF_N;nCount();msg('#setupMsg','')});
+$('#backHome').addEventListener('click',()=>show('home'));
+$('#mkRoom').addEventListener('click',()=>hostStart(false));
+$('#mkDemo').addEventListener('click',()=>hostStart(true));
+
+/* ---------- HOST ---------- */
+const H={peer:null,pin:'',demo:false,setup:true,real:new Map(),drawn:'',lastS:0,players:new Map(),byConn:new Map(),phase:'lobby',qi:-1,endAt:0,sec:20,Q:[],N:[],votes:[],res:[],timer:null,botT:[],lastB:0};
+function hostStart(demo){
+  H.sec=Math.max(5,Math.min(120,Math.round(+$('#sec').value)||20));
+  H.Q=$('#qs').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  H.N=parseNames($('#ns').value);
+  if(!H.Q.length||H.N.length<2){msg('#setupMsg','ต้องมีคำถามอย่างน้อย 1 ข้อ และรายชื่ออย่างน้อย 2 คน');return}
+  store.set('host',{sec:H.sec,qs:$('#qs').value,ns:$('#ns').value});
+  H.demo=demo;H.votes=H.Q.map(()=>new Map());H.res=[];H.phase='lobby';H.qi=-1;clearInterval(H.timer);
+  // H.real = คนจริงที่ต่ออยู่ เก็บไว้ข้ามรอบ  H.players = ผู้เล่นของรอบนี้
+  H.players=demo?new Map():H.real;
+  if(demo){H.setup=false;for(let i=1;i<=24;i++){const n='ผู้เล่นทดลอง '+i;H.players.set(n,{name:n,online:true,bot:true})}renderHost();return}
+  if(H.peer&&!H.peer.destroyed&&H.pin){
+    for(const [k,p] of H.real)if(!p.online)H.real.delete(k);
+    for(const p of H.real.values())send(p.conn,{t:'names',names:H.N});
+    H.setup=false;msg('#setupMsg','');broadcast();renderHost();return}
+  H.peer=null;H.real.clear();H.byConn.clear();
+  if(typeof Peer==='undefined'){msg('#setupMsg','โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต หรือใช้โหมดทดลองไปก่อน');return}
+  msg('#setupMsg','กำลังสร้างห้อง');$('#mkRoom').disabled=true;
+  const tryPin=n=>{
+    const pin=String(Math.floor(100000+Math.random()*900000));let peer;
+    try{peer=new Peer(PREFIX+pin)}catch(e){fail();return}
+    peer.on('open',()=>{if(H.peer===peer)return;H.setup=false;H.peer=peer;H.pin=pin;$('#mkRoom').disabled=false;msg('#setupMsg','');renderHost()});
+    peer.on('connection',onConn);
+    peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
+    peer.on('error',err=>{if(err.type==='unavailable-id'&&n<5){peer.destroy();tryPin(n+1)}else if(!H.peer){peer.destroy();fail(err.type)}});
+  };
+  const fail=t=>{$('#mkRoom').disabled=false;msg('#setupMsg','เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'+(t?' ('+t+')':'')+' ถ้าเปิดในหน้าพรีวิวจะสร้างห้องจริงไม่ได้ ให้เปิดจากเว็บที่อัปโหลดไฟล์ไว้ หรือใช้โหมดทดลอง')};
+  tryPin(0);
+}
+function onConn(c){
+  c.on('data',d=>hostData(c,d));
+  c.on('close',()=>{const nm=H.byConn.get(c.peer);const p=nm&&H.real.get(nm);if(p&&p.conn===c){p.online=false;if(!H.demo)renderHost()}});
+}
+function hostData(c,d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='join'){
+    const name=String(d.name||'').trim().slice(0,20);if(!name)return;
+    const ex=H.real.get(name),tok=String(d.tok||'').slice(0,40),old=ex&&ex.conn;
+    if(ex&&ex.online&&old&&old!==c&&old.open&&!(tok&&tok===ex.tok)){send(c,{t:'err',code:'dup'});return}
+    const p=ex||{name};p.conn=c;p.tok=tok;p.online=true;H.real.set(name,p);H.byConn.set(c.peer,name);
+    send(c,{t:'names',names:H.N});send(c,H.demo?{t:'state',phase:'lobby',qi:-1,total:H.Q.length,sec:H.sec}:stateFor(p));
+    if(old&&old!==c)try{old.close()}catch(e){}
+    if(!H.demo)renderHost();return}
+  const name=H.byConn.get(c.peer);if(!name)return;
+  if(d.t==='vote'&&!H.demo)castVote(name,d.q,d.pick);
+}
+function castVote(name,q,pick){
+  if(H.phase!=='question'||q!==H.qi)return;
+  const m=H.votes[q];if(m.has(name))return;
+  pick=Math.floor(+pick);if(!(pick>=0&&pick<H.N.length))return;
+  m.set(name,pick);
+  const p=H.players.get(name);if(p&&p.conn)send(p.conn,stateFor(p));
+  $('#hAns').textContent=m.size;
+  const on=[...H.players.values()].filter(x=>x.online);
+  if(on.length&&on.every(x=>m.has(x.name)))setTimeout(()=>{if(H.qi===q)closeQ()},600);
+}
+function baseState(){
+  const s={t:'state',phase:H.phase,qi:H.qi,total:H.Q.length,sec:H.sec};
+  if(H.phase==='question'){s.q=H.Q[H.qi];s.left=Math.max(0,(H.endAt-Date.now())/1000)}
+  if(H.phase==='reveal'){s.q=H.Q[H.qi];s.r=H.res[H.qi]}
+  if(H.phase==='end')s.sum=summary();
+  return s}
+function stateFor(p){const s=baseState();if(H.phase==='question'||H.phase==='reveal'){const v=H.votes[H.qi].get(p.name);s.my=v==null?-1:v}return s}
+function broadcast(){if(H.demo)return;for(const p of H.players.values())if(p.online&&p.conn)send(p.conn,stateFor(p))}
+function summary(){return H.Q.map((q,i)=>{const r=H.res[i];return{q,w:r?r.w:[],c:r?r.max:0}})}
+function startQ(i){
+  wake();H.lastS=0;
+  H.qi=i;H.phase='question';H.endAt=Date.now()+H.sec*1000;H.lastB=Date.now();
+  clearInterval(H.timer);H.timer=setInterval(tick,250);
+  broadcast();renderHost();if(H.demo)botsVote();
+}
+function tick(){const left=H.endAt-Date.now();if(left<=0){closeQ();return}
+  setTimer($('#hT'),$('#hBar'),$('#hBarW'),left,H.sec);
+  const s=Math.ceil(left/1000);if(s<=5&&s!==H.lastS){H.lastS=s;beep(s===1?880:587)}
+  if(Date.now()-H.lastB>2000){H.lastB=Date.now();broadcast()}}
+function closeQ(){
+  if(H.phase!=='question')return;
+  clearInterval(H.timer);H.botT.forEach(clearTimeout);H.botT=[];
+  const m=H.votes[H.qi];const counts=new Array(H.N.length).fill(0);for(const v of m.values())counts[v]++;
+  const rank=counts.map((c,i)=>({i,c})).filter(x=>x.c>0).sort((a,b)=>b.c-a.c);
+  const max=rank.length?rank[0].c:0;
+  H.res[H.qi]={total:m.size,max,w:rank.filter(x=>x.c===max).map(x=>x.i),top:rank.slice(0,5)};
+  H.phase='reveal';broadcast();renderHost();
+}
+function botsVote(){
+  const n=H.N.length,fav=[(H.qi*7)%n,(H.qi*7+3)%n,(H.qi*11+5)%n];
+  for(const p of H.players.values())if(p.bot){
+    H.botT.push(setTimeout(()=>castVote(p.name,H.qi,Math.random()<.7?fav[Math.random()*3|0]:Math.random()*n|0),800+Math.random()*H.sec*700));
+  }
+}
+$('#startBtn').addEventListener('click',()=>{H.phase='how';broadcast();renderHost()});
+$('#goBtn').addEventListener('click',()=>startQ(0));
+$('#closeBtn').addEventListener('click',closeQ);
+$('#nextBtn').addEventListener('click',()=>{if(H.qi+1<H.Q.length)startQ(H.qi+1);else{H.phase='end';broadcast();renderHost();celebrate()}});
+$('#againBtn').addEventListener('click',()=>{H.phase='lobby';H.qi=-1;H.setup=true;broadcast();fillSetup();show('hostSetup')});
+$('#copyBtn').addEventListener('click',()=>{
+  const t='ผลโหวตใครที่สุด\n'+summary().map((s,i)=>`${i+1}. ${s.q}: ${s.w.length?s.w.map(j=>H.N[j].n).join(', ')+' ('+s.c+' โหวต)':'ไม่มีโหวต'}`).join('\n');
+  try{navigator.clipboard.writeText(t).then(()=>msg('#copyMsg','คัดลอกแล้ว'),()=>msg('#copyMsg','คัดลอกไม่ได้ในหน้านี้'))}catch(e){msg('#copyMsg','คัดลอกไม่ได้ในหน้านี้')}
+});
+$('#chips').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-n]');if(!b)return;const p=H.players.get(b.dataset.n);if(!p)return;
+  if(p.conn){H.byConn.delete(p.conn.peer);send(p.conn,{t:'kicked'});setTimeout(()=>{try{p.conn.close()}catch(e){}},300)}
+  H.players.delete(p.name);H.votes.forEach(m=>m.delete(p.name));renderHost();
+});
+let qrDone='';
+function renderHost(){
+  if(H.setup)return;
+  if(H.phase!=='reveal')H.drawn='';
+  const ps=[...H.players.values()],on=ps.filter(p=>p.online).length;
+  if(H.phase==='lobby'){
+    show('hLobby');
+    const url=/^https?:$/.test(location.protocol)?location.origin+location.pathname:'';
+    $('#hPin').textContent=H.demo?'ทดลอง':H.pin.slice(0,3)+' '+H.pin.slice(3);
+    $('#hUrl').textContent=H.demo?'ผู้เล่นจำลอง 24 คนพร้อมแล้ว กดเริ่มเกมได้เลย':(url?'เปิด '+url+' แล้วใส่ PIN':'ไฟล์นี้เปิดจากในเครื่อง เพื่อนสแกนเข้าไม่ได้ ต้องอัปโหลดขึ้นเว็บก่อนแล้วเปิดจากลิงก์เว็บ');
+    const full=url&&!H.demo?url+'#'+H.pin:'';
+    if(full!==qrDone){$('#qr').innerHTML='';qrDone=full;if(full&&typeof QRCode!=='undefined'){try{new QRCode($('#qr'),{text:full,width:360,height:360,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}}
+    $('#hCount').textContent=ps.length?`ผู้เล่น ${on} คน`:'ยังไม่มีผู้เล่น รอให้เพื่อนเข้าห้อง';
+    $('#chips').innerHTML=ps.map(p=>`<span class="chip${p.online?'':' off'}">${esc(p.name)}<button data-n="${esc(p.name)}" aria-label="นำ ${esc(p.name)} ออก">×</button></span>`).join('');
+    $('#startBtn').disabled=!on;
+  }else if(H.phase==='how'){
+    show('hHow');$('#howQ').textContent=H.Q.length;$('#howS').textContent=H.sec;
+  }else if(H.phase==='question'){
+    show('hQ');$('#hProg').textContent=`ข้อ ${H.qi+1} จาก ${H.Q.length}`;$('#hQt').textContent=H.Q[H.qi];
+    $('#hAns').textContent=H.votes[H.qi].size;$('#hOf').textContent='จาก '+on+' คน';
+    setTimer($('#hT'),$('#hBar'),$('#hBarW'),H.endAt-Date.now(),H.sec);
+  }else if(H.phase==='reveal'){
+    show('hR');if(H.drawn==='r'+H.qi)return;H.drawn='r'+H.qi; // กันอนิเมชันเฉลยเล่นซ้ำตอนมีคนเข้าออก
+    const r=H.res[H.qi],at=H.qi;
+    if(r.total)setTimeout(()=>{if(H.phase==='reveal'&&H.qi===at)celebrate()},calm()?0:2000);
+    $('#hRProg').textContent=`ข้อ ${H.qi+1} จาก ${H.Q.length}`;$('#hRq').textContent=H.Q[H.qi];
+    $('#hWin').innerHTML=winHTML(r,H.N);$('#hBars').innerHTML=barsHTML(r,H.N);
+    $('#nextBtn').textContent=H.qi+1<H.Q.length?'ข้อต่อไป':'ดูสรุปผล';
+  }else{
+    show('hEnd');const s=summary();$('#sumBody').innerHTML=sumRows(s,H.N);$('#champ').innerHTML=champText(s,H.N);
+  }
+}
+
+/* ---------- PLAYER ---------- */
+const P={peer:null,conn:null,pin:'',name:'',names:[],st:null,endAt:0,sel:-1,gone:false,timer:null,shownQ:-1,pend:null,joinT:0};
+// รหัสประจำแท็บ ให้โฮสต์รู้ว่าเป็นคนเดิมที่ต่อเข้ามาใหม่ ไม่ใช่คนชื่อซ้ำ
+const TOK=(()=>{const mk=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem('tok');if(!v){v=mk();sessionStorage.setItem('tok',v)}return v}catch(e){return mk()}})();
+function pFail(t){P.gone=true;clearTimeout(P.joinT);try{P.peer&&P.peer.destroy()}catch(e){}P.peer=null;P.st=null;$('#joinBtn').disabled=false;$('#netNote').hidden=true;clearInterval(P.timer);show('home');msg('#joinMsg',t)}
+function pStart(pin,name){
+  if(typeof Peer==='undefined'){msg('#joinMsg','โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่');return}
+  P.pin=pin;P.name=name;P.gone=false;P.st=null;P.conn=null;P.pend=null;msg('#joinMsg','กำลังเชื่อมต่อ');$('#joinBtn').disabled=true;
+  clearTimeout(P.joinT);P.joinT=setTimeout(()=>{if(!P.gone&&!P.st)pFail('เชื่อมต่อนานเกินไป ลองใหม่อีกครั้ง')},15000);
+  pOpen();
+}
+function pOpen(){
+  let peer;try{peer=new Peer()}catch(e){pFail('เชื่อมต่อไม่ได้');return}
+  P.peer=peer;
+  peer.on('open',()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()});
+  peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{if(P.peer===peer&&peer.disconnected)peer.reconnect()}catch(e){}},1500)});
+  peer.on('error',err=>{
+    if(P.gone||P.peer!==peer)return;
+    if(err.type==='peer-unavailable'){if(P.st){setTimeout(()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()},2500)}else pFail('ไม่พบห้อง PIN นี้ ตรวจตัวเลขอีกครั้ง')}
+    else if(!P.st)pFail('เชื่อมต่อไม่ได้ ('+err.type+') ถ้าเปิดในหน้าพรีวิวจะเข้าห้องจริงไม่ได้');
+    else if(peer.destroyed)setTimeout(()=>{if(!P.gone&&P.peer===peer)pOpen()},2500);
+  });
+}
+function pConnect(){
+  if(P.gone||!P.peer)return;
+  if(P.peer.destroyed){pOpen();return}
+  if(P.peer.disconnected)return; // พอต่อเซิร์ฟเวอร์ได้อีกครั้ง 'open' จะเรียกฟังก์ชันนี้เอง
+  const c=P.peer.connect(PREFIX+P.pin,{reliable:true});if(!c)return;P.conn=c;
+  const again=()=>{if(!P.gone&&P.conn===c&&!c.open)pConnect()};
+  setTimeout(again,8000);
+  c.on('open',()=>{if(P.gone||P.conn!==c){c.close();return}c.send({t:'join',name:P.name,tok:TOK});$('#netNote').hidden=true});
+  c.on('data',d=>{if(P.conn===c&&!P.gone)pData(d)});
+  c.on('close',()=>{if(P.gone||P.conn!==c)return;$('#netNote').hidden=false;setTimeout(again,2000)});
+}
+function pData(d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='err'&&d.code==='dup'){pFail('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');return}
+  if(d.t==='kicked'){pFail('โฮสต์นำคุณออกจากห้อง');return}
+  if(d.t==='names'){P.names=Array.isArray(d.names)?d.names.map(x=>({n:String(x&&x.n||''),f:String(x&&x.f||'')})):[];buildGrid();return}
+  if(d.t==='state'){if(!P.st)msg('#joinMsg','');P.st=d;if(d.phase==='question')P.endAt=Date.now()+(+d.left||0)*1000;
+    // ยังไม่ถึงโฮสต์ให้ส่งซ้ำ โฮสต์นับแค่ครั้งแรก
+    if(P.pend){if(d.phase==='question'&&d.qi===P.pend.q&&!(d.my>=0))send(P.conn,{t:'vote',q:P.pend.q,pick:P.pend.pick});else P.pend=null}
+    renderPlayer()}
+}
+function buildGrid(){
+  $('#names').innerHTML=P.names.map((x,i)=>`<button class="nb" data-i="${i}"><b>${esc(x.n)}</b><span>${esc(x.f.split(' ')[0]||'')}</span></button>`).join('')+'<p class="empty" id="noHit" hidden>ไม่พบชื่อนี้</p>';
+}
+function filterGrid(){
+  const q=$('#srch').value.trim().toLowerCase();let vis=0;
+  document.querySelectorAll('#names .nb').forEach(b=>{const x=P.names[+b.dataset.i];const ok=!q||x.n.toLowerCase().includes(q)||x.f.toLowerCase().includes(q);b.hidden=!ok;if(ok)vis++});
+  const nh=$('#noHit');if(nh)nh.hidden=vis>0;return vis}
+function pick(i){P.sel=i;document.querySelectorAll('#names .nb').forEach(b=>{const on=+b.dataset.i===i;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  const v=$('#voteBtn');v.disabled=i<0;v.textContent=i<0?'เลือกชื่อก่อน':'โหวต '+P.names[i].n}
+$('#names').addEventListener('click',e=>{const b=e.target.closest('.nb');if(b&&!P.pend)pick(+b.dataset.i)});
+$('#srch').addEventListener('input',filterGrid);
+$('#srch').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=[...document.querySelectorAll('#names .nb:not([hidden])')];if(v.length===1&&!P.pend)pick(+v[0].dataset.i)});
+$('#voteBtn').addEventListener('click',()=>{
+  if(P.pend||P.sel<0||!P.st||P.st.phase!=='question')return;
+  P.pend={q:P.st.qi,pick:P.sel};send(P.conn,{t:'vote',q:P.st.qi,pick:P.sel});
+  $('#voteBtn').disabled=true;$('#voteBtn').textContent='กำลังส่ง';try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+});
+function renderPlayer(){
+  const s=P.st;if(!s)return;clearInterval(P.timer);
+  const prog=`ข้อ ${s.qi+1} จาก ${s.total}`;
+  if(s.phase==='lobby'||s.phase==='how'){show('pWait');$('#pName').textContent=P.name;P.shownQ=-1}
+  else if(s.phase==='question'){
+    if(s.my>=0){show('pSent');$('#pSProg').textContent=prog;$('#pPick').textContent=(P.names[s.my]||{n:''}).n;return}
+    if($('#pQ').hidden||P.shownQ!==s.qi){show('pQ');if(P.shownQ!==s.qi){P.shownQ=s.qi;$('#srch').value='';filterGrid();pick(-1)}}
+    $('#pProg').textContent=prog;$('#pQt').textContent=s.q;
+    const t=()=>{const left=P.endAt-Date.now();setTimer($('#pT'),$('#pBar'),$('#pBarW'),left,s.sec);if(left<=0){clearInterval(P.timer);$('#voteBtn').disabled=true;$('#voteBtn').textContent='หมดเวลา'}};
+    t();P.timer=setInterval(t,200);
+  }else if(s.phase==='reveal'){
+    show('pR');$('#pRq').textContent=s.q;$('#pWin').innerHTML=winHTML(s.r,P.names);$('#pBars').innerHTML=barsHTML(s.r,P.names);
+    $('#pMine').textContent=s.my>=0?'เราโหวต '+(P.names[s.my]||{n:''}).n:'ข้อนี้เราไม่ได้โหวต';
+  }else if(s.phase==='end'){
+    show('pEnd');const sum=Array.isArray(s.sum)?s.sum.map(x=>({q:String(x.q||''),w:Array.isArray(x.w)?x.w.map(Number):[],c:+x.c||0})):[];
+    $('#pSum').innerHTML=sumRows(sum,P.names);$('#pChamp').innerHTML=champText(sum,P.names);
+  }
+}
+}
+</script>
+</body>
+</html>
