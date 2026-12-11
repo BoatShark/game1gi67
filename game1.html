@@ -327,22 +327,28 @@ $('#mkRoom').addEventListener('click',()=>hostStart(false));
 $('#mkDemo').addEventListener('click',()=>hostStart(true));
 
 /* ---------- HOST ---------- */
-const H={peer:null,pin:'',demo:false,players:new Map(),byConn:new Map(),phase:'lobby',qi:-1,endAt:0,sec:20,Q:[],N:[],votes:[],res:[],timer:null,botT:[],lastB:0};
+const H={peer:null,pin:'',demo:false,setup:true,real:new Map(),players:new Map(),byConn:new Map(),phase:'lobby',qi:-1,endAt:0,sec:20,Q:[],N:[],votes:[],res:[],timer:null,botT:[],lastB:0};
 function hostStart(demo){
   H.sec=Math.max(5,Math.min(120,Math.round(+$('#sec').value)||20));
   H.Q=$('#qs').value.split('\n').map(s=>s.trim()).filter(Boolean);
   H.N=parseNames($('#ns').value);
   if(!H.Q.length||H.N.length<2){msg('#setupMsg','ต้องมีคำถามอย่างน้อย 1 ข้อ และรายชื่ออย่างน้อย 2 คน');return}
   store.set('host',{sec:H.sec,qs:$('#qs').value,ns:$('#ns').value});
-  H.demo=demo;H.votes=H.Q.map(()=>new Map());H.res=[];H.phase='lobby';H.qi=-1;H.players.clear();H.byConn.clear();
-  if(demo){H.pin='';for(let i=1;i<=24;i++){const n='ผู้เล่นทดลอง '+i;H.players.set(n,{name:n,online:true,bot:true})}renderHost();return}
-  if(H.peer&&!H.peer.destroyed&&H.pin){renderHost();return}
+  H.demo=demo;H.votes=H.Q.map(()=>new Map());H.res=[];H.phase='lobby';H.qi=-1;clearInterval(H.timer);
+  // H.real = คนจริงที่ต่ออยู่ เก็บไว้ข้ามรอบ  H.players = ผู้เล่นของรอบนี้
+  H.players=demo?new Map():H.real;
+  if(demo){H.setup=false;for(let i=1;i<=24;i++){const n='ผู้เล่นทดลอง '+i;H.players.set(n,{name:n,online:true,bot:true})}renderHost();return}
+  if(H.peer&&!H.peer.destroyed&&H.pin){
+    for(const [k,p] of H.real)if(!p.online)H.real.delete(k);
+    for(const p of H.real.values())send(p.conn,{t:'names',names:H.N});
+    H.setup=false;msg('#setupMsg','');broadcast();renderHost();return}
+  H.peer=null;H.real.clear();H.byConn.clear();
   if(typeof Peer==='undefined'){msg('#setupMsg','โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต หรือใช้โหมดทดลองไปก่อน');return}
   msg('#setupMsg','กำลังสร้างห้อง');$('#mkRoom').disabled=true;
   const tryPin=n=>{
     const pin=String(Math.floor(100000+Math.random()*900000));let peer;
     try{peer=new Peer(PREFIX+pin)}catch(e){fail();return}
-    peer.on('open',()=>{H.peer=peer;H.pin=pin;$('#mkRoom').disabled=false;msg('#setupMsg','');renderHost()});
+    peer.on('open',()=>{if(H.peer===peer)return;H.setup=false;H.peer=peer;H.pin=pin;$('#mkRoom').disabled=false;msg('#setupMsg','');renderHost()});
     peer.on('connection',onConn);
     peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
     peer.on('error',err=>{if(err.type==='unavailable-id'&&n<5){peer.destroy();tryPin(n+1)}else if(!H.peer){peer.destroy();fail(err.type)}});
@@ -352,18 +358,20 @@ function hostStart(demo){
 }
 function onConn(c){
   c.on('data',d=>hostData(c,d));
-  c.on('close',()=>{const nm=H.byConn.get(c.peer);const p=nm&&H.players.get(nm);if(p&&p.conn===c){p.online=false;renderHost()}});
+  c.on('close',()=>{const nm=H.byConn.get(c.peer);const p=nm&&H.real.get(nm);if(p&&p.conn===c){p.online=false;if(!H.demo)renderHost()}});
 }
 function hostData(c,d){
   if(!d||typeof d!=='object')return;
   if(d.t==='join'){
     const name=String(d.name||'').trim().slice(0,20);if(!name)return;
-    const ex=H.players.get(name);
-    if(ex&&ex.online&&ex.conn&&ex.conn!==c&&ex.conn.open){send(c,{t:'err',code:'dup'});return}
-    const p=ex||{name};p.conn=c;p.online=true;H.players.set(name,p);H.byConn.set(c.peer,name);
-    send(c,{t:'names',names:H.N});send(c,stateFor(p));renderHost();return}
+    const ex=H.real.get(name),tok=String(d.tok||'').slice(0,40),old=ex&&ex.conn;
+    if(ex&&ex.online&&old&&old!==c&&old.open&&!(tok&&tok===ex.tok)){send(c,{t:'err',code:'dup'});return}
+    const p=ex||{name};p.conn=c;p.tok=tok;p.online=true;H.real.set(name,p);H.byConn.set(c.peer,name);
+    send(c,{t:'names',names:H.N});send(c,H.demo?{t:'state',phase:'lobby',qi:-1,total:H.Q.length,sec:H.sec}:stateFor(p));
+    if(old&&old!==c)try{old.close()}catch(e){}
+    if(!H.demo)renderHost();return}
   const name=H.byConn.get(c.peer);if(!name)return;
-  if(d.t==='vote')castVote(name,d.q,d.pick);
+  if(d.t==='vote'&&!H.demo)castVote(name,d.q,d.pick);
 }
 function castVote(name,q,pick){
   if(H.phase!=='question'||q!==H.qi)return;
@@ -373,7 +381,7 @@ function castVote(name,q,pick){
   const p=H.players.get(name);if(p&&p.conn)send(p.conn,stateFor(p));
   $('#hAns').textContent=m.size;
   const on=[...H.players.values()].filter(x=>x.online);
-  if(on.length&&on.every(x=>m.has(x.name)))setTimeout(closeQ,600);
+  if(on.length&&on.every(x=>m.has(x.name)))setTimeout(()=>{if(H.qi===q)closeQ()},600);
 }
 function baseState(){
   const s={t:'state',phase:H.phase,qi:H.qi,total:H.Q.length,sec:H.sec};
@@ -410,24 +418,25 @@ function botsVote(){
 $('#startBtn').addEventListener('click',()=>startQ(0));
 $('#closeBtn').addEventListener('click',closeQ);
 $('#nextBtn').addEventListener('click',()=>{if(H.qi+1<H.Q.length)startQ(H.qi+1);else{H.phase='end';broadcast();renderHost()}});
-$('#againBtn').addEventListener('click',()=>{H.phase='lobby';H.qi=-1;broadcast();fillSetup();show('hostSetup')});
+$('#againBtn').addEventListener('click',()=>{H.phase='lobby';H.qi=-1;H.setup=true;broadcast();fillSetup();show('hostSetup')});
 $('#copyBtn').addEventListener('click',()=>{
   const t='ผลโหวตใครที่สุด\n'+summary().map((s,i)=>`${i+1}. ${s.q}: ${s.w.length?s.w.map(j=>H.N[j].n).join(', ')+' ('+s.c+' โหวต)':'ไม่มีโหวต'}`).join('\n');
   try{navigator.clipboard.writeText(t).then(()=>msg('#copyMsg','คัดลอกแล้ว'),()=>msg('#copyMsg','คัดลอกไม่ได้ในหน้านี้'))}catch(e){msg('#copyMsg','คัดลอกไม่ได้ในหน้านี้')}
 });
 $('#chips').addEventListener('click',e=>{
   const b=e.target.closest('button[data-n]');if(!b)return;const p=H.players.get(b.dataset.n);if(!p)return;
-  if(p.conn){send(p.conn,{t:'kicked'});setTimeout(()=>{try{p.conn.close()}catch(e){}},300)}
+  if(p.conn){H.byConn.delete(p.conn.peer);send(p.conn,{t:'kicked'});setTimeout(()=>{try{p.conn.close()}catch(e){}},300)}
   H.players.delete(p.name);H.votes.forEach(m=>m.delete(p.name));renderHost();
 });
 let qrDone='';
 function renderHost(){
+  if(H.setup)return;
   const ps=[...H.players.values()],on=ps.filter(p=>p.online).length;
   if(H.phase==='lobby'){
     show('hLobby');
-    const url=location.origin&&location.origin!=='null'?location.origin+location.pathname:'';
+    const url=/^https?:$/.test(location.protocol)?location.origin+location.pathname:'';
     $('#hPin').textContent=H.demo?'ทดลอง':H.pin.slice(0,3)+' '+H.pin.slice(3);
-    $('#hUrl').textContent=H.demo?'ผู้เล่นจำลอง 24 คนพร้อมแล้ว กดเริ่มเกมได้เลย':(url?'เปิด '+url+' แล้วใส่ PIN':'');
+    $('#hUrl').textContent=H.demo?'ผู้เล่นจำลอง 24 คนพร้อมแล้ว กดเริ่มเกมได้เลย':(url?'เปิด '+url+' แล้วใส่ PIN':'ไฟล์นี้เปิดจากในเครื่อง เพื่อนสแกนเข้าไม่ได้ ต้องอัปโหลดขึ้นเว็บก่อนแล้วเปิดจากลิงก์เว็บ');
     const full=url&&!H.demo?url+'#'+H.pin:'';
     if(full!==qrDone){$('#qr').innerHTML='';qrDone=full;if(full&&typeof QRCode!=='undefined'){try{new QRCode($('#qr'),{text:full,width:360,height:360,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}}
     $('#hCount').textContent=ps.length?`ผู้เล่น ${on} คน`:'ยังไม่มีผู้เล่น รอให้เพื่อนเข้าห้อง';
@@ -448,34 +457,48 @@ function renderHost(){
 }
 
 /* ---------- PLAYER ---------- */
-const P={peer:null,conn:null,pin:'',name:'',names:[],st:null,endAt:0,sel:-1,gone:false,timer:null,shownQ:-1};
-function pFail(t){P.gone=true;try{P.peer&&P.peer.destroy()}catch(e){}P.peer=null;P.st=null;$('#joinBtn').disabled=false;$('#netNote').hidden=true;clearInterval(P.timer);show('home');msg('#joinMsg',t)}
+const P={peer:null,conn:null,pin:'',name:'',names:[],st:null,endAt:0,sel:-1,gone:false,timer:null,shownQ:-1,pend:null,joinT:0};
+// รหัสประจำแท็บ ให้โฮสต์รู้ว่าเป็นคนเดิมที่ต่อเข้ามาใหม่ ไม่ใช่คนชื่อซ้ำ
+const TOK=(()=>{const mk=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem('tok');if(!v){v=mk();sessionStorage.setItem('tok',v)}return v}catch(e){return mk()}})();
+function pFail(t){P.gone=true;clearTimeout(P.joinT);try{P.peer&&P.peer.destroy()}catch(e){}P.peer=null;P.st=null;$('#joinBtn').disabled=false;$('#netNote').hidden=true;clearInterval(P.timer);show('home');msg('#joinMsg',t)}
 function pStart(pin,name){
   if(typeof Peer==='undefined'){msg('#joinMsg','โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่');return}
-  P.pin=pin;P.name=name;P.gone=false;P.st=null;msg('#joinMsg','กำลังเชื่อมต่อ');$('#joinBtn').disabled=true;
-  try{P.peer=new Peer()}catch(e){pFail('เชื่อมต่อไม่ได้');return}
-  P.peer.on('open',pConnect);
-  P.peer.on('disconnected',()=>{if(P.peer&&!P.peer.destroyed)setTimeout(()=>{try{P.peer.reconnect()}catch(e){}},1500)});
-  P.peer.on('error',err=>{
-    if(P.gone)return;
-    if(err.type==='peer-unavailable'){if(P.st){setTimeout(()=>{if(!P.gone)pConnect()},2500)}else pFail('ไม่พบห้อง PIN นี้ ตรวจตัวเลขอีกครั้ง')}
+  P.pin=pin;P.name=name;P.gone=false;P.st=null;P.conn=null;P.pend=null;msg('#joinMsg','กำลังเชื่อมต่อ');$('#joinBtn').disabled=true;
+  clearTimeout(P.joinT);P.joinT=setTimeout(()=>{if(!P.gone&&!P.st)pFail('เชื่อมต่อนานเกินไป ลองใหม่อีกครั้ง')},15000);
+  pOpen();
+}
+function pOpen(){
+  let peer;try{peer=new Peer()}catch(e){pFail('เชื่อมต่อไม่ได้');return}
+  P.peer=peer;
+  peer.on('open',()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()});
+  peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{try{if(P.peer===peer&&peer.disconnected)peer.reconnect()}catch(e){}},1500)});
+  peer.on('error',err=>{
+    if(P.gone||P.peer!==peer)return;
+    if(err.type==='peer-unavailable'){if(P.st){setTimeout(()=>{if(P.peer===peer&&!(P.conn&&P.conn.open))pConnect()},2500)}else pFail('ไม่พบห้อง PIN นี้ ตรวจตัวเลขอีกครั้ง')}
     else if(!P.st)pFail('เชื่อมต่อไม่ได้ ('+err.type+') ถ้าเปิดในหน้าพรีวิวจะเข้าห้องจริงไม่ได้');
+    else if(peer.destroyed)setTimeout(()=>{if(!P.gone&&P.peer===peer)pOpen()},2500);
   });
-  setTimeout(()=>{if(!P.gone&&!P.st)pFail('เชื่อมต่อนานเกินไป ลองใหม่อีกครั้ง')},15000);
 }
 function pConnect(){
   if(P.gone||!P.peer)return;
-  const c=P.peer.connect(PREFIX+P.pin,{reliable:true});P.conn=c;
-  c.on('open',()=>{c.send({t:'join',name:P.name});$('#netNote').hidden=true});
-  c.on('data',pData);
-  c.on('close',()=>{if(P.gone||P.conn!==c)return;$('#netNote').hidden=false;setTimeout(()=>{if(!P.gone&&P.conn===c)pConnect()},2000)});
+  if(P.peer.destroyed){pOpen();return}
+  if(P.peer.disconnected)return; // พอต่อเซิร์ฟเวอร์ได้อีกครั้ง 'open' จะเรียกฟังก์ชันนี้เอง
+  const c=P.peer.connect(PREFIX+P.pin,{reliable:true});if(!c)return;P.conn=c;
+  const again=()=>{if(!P.gone&&P.conn===c&&!c.open)pConnect()};
+  setTimeout(again,8000);
+  c.on('open',()=>{if(P.gone||P.conn!==c){c.close();return}c.send({t:'join',name:P.name,tok:TOK});$('#netNote').hidden=true});
+  c.on('data',d=>{if(P.conn===c&&!P.gone)pData(d)});
+  c.on('close',()=>{if(P.gone||P.conn!==c)return;$('#netNote').hidden=false;setTimeout(again,2000)});
 }
 function pData(d){
   if(!d||typeof d!=='object')return;
   if(d.t==='err'&&d.code==='dup'){pFail('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');return}
   if(d.t==='kicked'){pFail('โฮสต์นำคุณออกจากห้อง');return}
   if(d.t==='names'){P.names=Array.isArray(d.names)?d.names.map(x=>({n:String(x&&x.n||''),f:String(x&&x.f||'')})):[];buildGrid();return}
-  if(d.t==='state'){if(!P.st)msg('#joinMsg','');P.st=d;if(d.phase==='question')P.endAt=Date.now()+(+d.left||0)*1000;renderPlayer()}
+  if(d.t==='state'){if(!P.st)msg('#joinMsg','');P.st=d;if(d.phase==='question')P.endAt=Date.now()+(+d.left||0)*1000;
+    // ยังไม่ถึงโฮสต์ให้ส่งซ้ำ โฮสต์นับแค่ครั้งแรก
+    if(P.pend){if(d.phase==='question'&&d.qi===P.pend.q&&!(d.my>=0))send(P.conn,{t:'vote',q:P.pend.q,pick:P.pend.pick});else P.pend=null}
+    renderPlayer()}
 }
 function buildGrid(){
   $('#names').innerHTML=P.names.map((x,i)=>`<button class="nb" data-i="${i}"><b>${esc(x.n)}</b><span>${esc(x.f.split(' ')[0]||'')}</span></button>`).join('')+'<p class="empty" id="noHit" hidden>ไม่พบชื่อนี้</p>';
@@ -486,13 +509,13 @@ function filterGrid(){
   const nh=$('#noHit');if(nh)nh.hidden=vis>0;return vis}
 function pick(i){P.sel=i;document.querySelectorAll('#names .nb').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));
   const v=$('#voteBtn');v.disabled=i<0;v.textContent=i<0?'เลือกชื่อก่อน':'โหวต '+P.names[i].n}
-$('#names').addEventListener('click',e=>{const b=e.target.closest('.nb');if(b)pick(+b.dataset.i)});
+$('#names').addEventListener('click',e=>{const b=e.target.closest('.nb');if(b&&!P.pend)pick(+b.dataset.i)});
 $('#srch').addEventListener('input',filterGrid);
-$('#srch').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=[...document.querySelectorAll('#names .nb:not([hidden])')];if(v.length===1)pick(+v[0].dataset.i)});
+$('#srch').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=[...document.querySelectorAll('#names .nb:not([hidden])')];if(v.length===1&&!P.pend)pick(+v[0].dataset.i)});
 $('#voteBtn').addEventListener('click',()=>{
-  if(P.sel<0||!P.st||P.st.phase!=='question')return;
-  send(P.conn,{t:'vote',q:P.st.qi,pick:P.sel});
-  P.st=Object.assign({},P.st,{my:P.sel});renderPlayer();
+  if(P.pend||P.sel<0||!P.st||P.st.phase!=='question')return;
+  P.pend={q:P.st.qi,pick:P.sel};send(P.conn,{t:'vote',q:P.st.qi,pick:P.sel});
+  $('#voteBtn').disabled=true;$('#voteBtn').textContent='กำลังส่ง';
 });
 function renderPlayer(){
   const s=P.st;if(!s)return;clearInterval(P.timer);
