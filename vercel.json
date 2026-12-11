@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/", "destination": "/game1.html" }]
+}
